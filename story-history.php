@@ -1,5 +1,28 @@
 <?php
 declare(strict_types=1);
+
+/*
+ * Keep this page diagnosable on shared hosting where display_errors is disabled.
+ * Buffer output so a fatal error does not leave the visitor with a completely blank page.
+ */
+ob_start();
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+register_shutdown_function(static function (): void {
+    $lastError = error_get_last();
+    if (!$lastError || !in_array($lastError['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        return;
+    }
+    error_log('[TruyenDem story-history] ' . ($lastError['message'] ?? 'Fatal error') . ' in ' . ($lastError['file'] ?? 'unknown') . ':' . ($lastError['line'] ?? 0));
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    echo '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lịch sử phiên bản</title><body style="margin:0;background:#100e15;color:#eee;font:16px system-ui;padding:24px;line-height:1.6"><main style="max-width:620px;margin:8vh auto;background:#1b1722;border:1px solid #49385b;border-radius:16px;padding:22px"><h2>Chưa thể mở lịch sử phiên bản</h2><p>Máy chủ đang gặp lỗi khi tải trang này. Nội dung truyện của bạn không bị xóa.</p><p>Hãy quay lại trang chỉnh sửa và thử lại sau. Đội ngũ kỹ thuật có thể kiểm tra chi tiết lỗi trong nhật ký PHP của máy chủ.</p><p><a style="color:#c9a7f3" href="submit_story.php">Quay lại thư viện bài viết</a></p></main></body></html>';
+});
 require __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/story_versions.php';
 if(empty($_SESSION['member_id'])){header('Location: login.php?next='.rawurlencode('story-history.php?id='.(int)($_GET['id']??0)));exit;}
