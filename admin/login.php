@@ -10,16 +10,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $username = trim((string)($_POST['username'] ?? ''));
         $ipWait = td_login_limit_check('admin-login-ip', 'all', 8, 900);
-        $accountWait = td_login_limit_check('admin-login-account', $username, 5, 900);
-        if ($ipWait > 0 || $accountWait > 0) {
+        if ($ipWait > 0) {
             $error = 'Đã có quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau khoảng 15 phút.';
         } else {
             $q = $pdo->prepare('SELECT id,username,password_hash,display_name,role,is_active FROM blog_admins WHERE username=? LIMIT 1');
             $q->execute([$username]);
             $admin = $q->fetch();
             if ($admin && (int)$admin['is_active'] === 1 && password_verify((string)($_POST['password'] ?? ''), $admin['password_hash'])) {
-                td_login_limit_clear('admin-login-ip', 'all');
-                td_login_limit_clear('admin-login-account', $username);
                 session_regenerate_id(true);
                 $_SESSION['blog_admin_id'] = (int)$admin['id'];
                 $_SESSION['blog_admin_name'] = $admin['display_name'] ?: $admin['username'];
@@ -29,8 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php'); exit;
             }
             $ipWait = td_login_limit_fail('admin-login-ip', 'all', 8, 900);
-            $accountWait = td_login_limit_fail('admin-login-account', $username, 5, 900);
-            $error = ($ipWait > 0 || $accountWait > 0)
+            $error = ($ipWait > 0)
                 ? 'Đã vượt số lần thử. Tạm khóa đăng nhập khoảng 15 phút.'
                 : 'Tên đăng nhập hoặc mật khẩu không đúng.';
         }
