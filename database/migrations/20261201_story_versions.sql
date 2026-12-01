@@ -2,8 +2,8 @@
 -- Chạy một lần trong phpMyAdmin trên đúng database website.
 CREATE TABLE IF NOT EXISTS story_versions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  story_id INT NOT NULL,
-  member_id INT NOT NULL,
+  story_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
   version_label VARCHAR(120) NOT NULL DEFAULT 'Tự động lưu',
   snapshot_json LONGTEXT NOT NULL,
   content_hash CHAR(64) NOT NULL,
