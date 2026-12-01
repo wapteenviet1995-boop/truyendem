@@ -30,7 +30,7 @@ try {
 } catch (Throwable $e) { $tdGenres = []; }
 ?>
 <link rel="stylesheet" href="/css/site-header.css?v=20261118-compact2">
-<link rel="stylesheet" href="/css/theme-mode.css?v=20261122-global-light-audit5">
+<link rel="stylesheet" href="/css/theme-mode.css?v=20261201-reader-light-audit1">
 <link rel="stylesheet" href="/css/member-pages-theme.css?v=20261121-audit2">
 <link rel="stylesheet" href="/css/avatar-frames.css?v=20261201-global-render-fix2">
 <style>.td-notification-link{display:flex;align-items:center;gap:8px}.td-notification-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#a879d2;color:#fff;font-size:11px;line-height:1}.td-drawer-link .td-notification-count{margin-left:auto}.td-member-menu{padding:0!important}.td-member-menu-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:0 2px;cursor:pointer;list-style:none;user-select:none}.td-member-menu-toggle::-webkit-details-marker{display:none}.td-member-menu-toggle span:first-child{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--td-muted,#a99db5)}.td-member-menu-chevron{font-size:20px;line-height:1;color:var(--td-muted,#a99db5);transition:transform .2s}.td-member-menu[open] .td-member-menu-chevron{transform:rotate(180deg)}.td-member-menu>.td-drawer-link:first-of-type{margin-top:5px}.td-member-menu .td-drawer-logout{margin-top:6px}</style>
