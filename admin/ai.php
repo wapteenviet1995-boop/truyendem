@@ -191,6 +191,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statusLabels = ['pending'=>'Chờ xử lý','reviewing'=>'Đang xem xét','resolved'=>'Đã xử lý','dismissed'=>'Không vi phạm'];
             $evidence = trim((string)($report['chapter_content'] ?? ''));
             if ($evidence === '') $evidence = trim((string)($report['short_content'] ?? ''));
+            if ($evidence === '' && empty($report['chapter_id'])) {
+                $chapterQuery = $pdo->prepare("SELECT chapter_number,title,content FROM chapters WHERE story_id=? ORDER BY chapter_number ASC LIMIT 30");
+                $chapterQuery->execute([(int)$report['story_id']]);
+                $chapterParts = [];
+                foreach ($chapterQuery->fetchAll(PDO::FETCH_ASSOC) as $chapterRow) {
+                    $chapterParts[] = "Chương ".(int)$chapterRow['chapter_number'].": ".$chapterRow['title']."\\n".(string)$chapterRow['content'];
+                }
+                $evidence = trim(implode("\\n\\n", $chapterParts));
+            }
             if ($evidence === '') $evidence = 'Không có nội dung bài/chương được lưu để đối chiếu.';
             if (mb_strlen($evidence, 'UTF-8') > 7000) $evidence = mb_substr($evidence, 0, 7000, 'UTF-8') . "\\n[Đã rút gọn phần nội dung còn lại]";
             $prompt = "Hãy phân tích báo cáo vi phạm thật trong hệ thống Truyện Đêm.\n".
