@@ -106,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 echo json_encode(['error'=>'Mình chưa nhận diện được lệnh. Ví dụ: “xóa bài viết ID 123”, “khóa nick ten_thanh_vien”, “xóa nick email@example.com”, hoặc “khóa bình luận”.'], JSON_UNESCAPED_UNICODE); exit;
             }
             if ($storyAction === 'delete') {
-                if (preg_match('/^(?:id )?#?(\\d+)$/', $target, $idMatch)) {
+                if (preg_match('/^(?:id\\s*)?#?(\\d+)$/i', $target, $idMatch)) {
                     $q=$pdo->prepare('SELECT id,title FROM stories WHERE id=? LIMIT 2'); $q->execute([(int)$idMatch[1]]);
                 } else {
                     $q=$pdo->prepare('SELECT id,title FROM stories WHERE title=? OR slug=? ORDER BY id DESC LIMIT 2'); $q->execute([$target,$target]);
@@ -122,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 echo json_encode(['ok'=>true,'executed'=>true,'message'=>'Đã xóa bài viết “'.$storyTitle.'” (ID '.$storyId.').'], JSON_UNESCAPED_UNICODE); exit;
             }
             if ($memberAction !== null) {
-                if (preg_match('/^(?:id )?#?(\\d+)$/', $target, $idMatch)) {
+                if (preg_match('/^(?:id\\s*)?#?(\\d+)$/i', $target, $idMatch)) {
                     $q=$pdo->prepare('SELECT id,display_name,email,is_active FROM members WHERE id=? LIMIT 2'); $q->execute([(int)$idMatch[1]]);
                 } else {
                     $q=$pdo->prepare('SELECT id,display_name,email,is_active FROM members WHERE display_name=? OR email=? ORDER BY id DESC LIMIT 2'); $q->execute([$target,$target]);
