@@ -73,6 +73,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($audioUrl===''||($source==='link'&&!es_is_http_url($audioUrl))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy chọn file audio hoặc nhập đường dẫn MP3 hợp lệ.');
     $orderQ=$pdo->prepare('SELECT COALESCE(MAX(track_order),0)+1 FROM audio_tracks WHERE story_id=?');$orderQ->execute([$storyId]);$nextOrder=(int)$orderQ->fetchColumn();
     $pdo->beginTransaction();
+    sv_capture($pdo,$storyId,$memberId,'Trước khi thêm audio');
     $pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,0,?,'draft')")->execute([$storyId,$trackTitle,$audioUrl,$source,$nextOrder]);
     $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
     $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
@@ -82,7 +83,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!$audioTableReady)throw new RuntimeException('Thư viện audio chưa được thiết lập.');
     $deleteId=(int)($_POST['audio_track_id']??0);$dq=$pdo->prepare('SELECT id,title FROM audio_tracks WHERE id=? AND story_id=? LIMIT 1');$dq->execute([$deleteId,$storyId]);$deleteTrack=$dq->fetch(PDO::FETCH_ASSOC);
     if(!$deleteTrack)throw new RuntimeException('Không tìm thấy phần audio cần xóa.');
-    $pdo->beginTransaction();$pdo->prepare('DELETE FROM audio_tracks WHERE id=? AND story_id=?')->execute([$deleteId,$storyId]);
+    $pdo->beginTransaction();sv_capture($pdo,$storyId,$memberId,'Trước khi xóa audio');$pdo->prepare('DELETE FROM audio_tracks WHERE id=? AND story_id=?')->execute([$deleteId,$storyId]);
     $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
     $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
     td_notify_admins($pdo,'audio_resubmission','Một phần audio đã được gỡ khỏi truyện',$deleteTrack['title'],'audio.php');
@@ -106,6 +107,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($trackTitle==='')$trackTitle=(string)$story['title'];
     if($audioUrl===''||($source==='link'&&!es_is_http_url($audioUrl))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy tải file audio hoặc nhập đường dẫn MP3 hợp lệ.');
     $pdo->beginTransaction();
+    sv_capture($pdo,$storyId,$memberId,'Trước khi cập nhật audio');
     if($currentTrack){$pdo->prepare("UPDATE audio_tracks SET title=?,audio_url=?,source_type=?,status='draft' WHERE id=? AND story_id=?")->execute([$trackTitle,$audioUrl,$source,$oldTrackId,$storyId]);}
     else{$pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,0,1,'draft')")->execute([$storyId,$trackTitle,$audioUrl,$source]);}
     $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
