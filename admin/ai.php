@@ -95,6 +95,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (preg_match('/^(?:xoa|xoa vinh vien) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
                 $memberAction = 'delete'; $target = trim($m[1]);
             }
+            // Use the original, unmodified target text for exact database lookups (Vietnamese accents and punctuation matter).
+            if ($storyAction === 'delete' && preg_match('/^(?:xóa|xoa|gỡ bỏ|go bo)\\s+(?:bài viết|bai viet|truyện|truyen)(?:\\s+có tiêu đề|\\s+co tieu de)?\\s+(.+)$/iu', $command, $rawMatch)) {
+                $target = trim($rawMatch[1]);
+            } elseif ($memberAction === 'lock' && preg_match('/^(?:khóa|khoa|chặn|chan)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $command, $rawMatch)) {
+                $target = trim($rawMatch[1]);
+            } elseif ($memberAction === 'unlock' && preg_match('/^(?:mở khóa|mo khoa|mở|mo)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $command, $rawMatch)) {
+                $target = trim($rawMatch[1]);
+            } elseif ($memberAction === 'delete' && preg_match('/^(?:xóa|xoa|xóa vĩnh viễn|xoa vinh vien)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $command, $rawMatch)) {
+                $target = trim($rawMatch[1]);
+            }
             if ($target === '') {
                 http_response_code(422);
                 echo json_encode(['error'=>'Mình chưa nhận diện được lệnh. Ví dụ: “xóa bài viết ID 123”, “khóa nick ten_thanh_vien”, “xóa nick email@example.com”, hoặc “khóa bình luận”.'], JSON_UNESCAPED_UNICODE); exit;
