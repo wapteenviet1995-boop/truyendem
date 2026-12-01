@@ -22,6 +22,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['member_id'] = (int)$member['id'];
             $_SESSION['member_name'] = $member['display_name'];
             $_SESSION['member_csrf'] = bin2hex(random_bytes(32));
+            // Nâng cấp hash khi thuật toán/cấu hình mặc định thay đổi.
+            if (password_needs_rehash((string)$member['password_hash'], PASSWORD_DEFAULT)) {
+                $newHash = password_hash($password, PASSWORD_DEFAULT);
+                $pdo->prepare('UPDATE members SET password_hash=? WHERE id=?')->execute([$newHash, $member['id']]);
+            }
             $pdo->prepare('UPDATE members SET last_login_at=NOW() WHERE id=?')->execute([$member['id']]);
             header('Location: account.php');
             exit;
