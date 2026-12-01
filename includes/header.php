@@ -33,7 +33,7 @@ try {
 <link rel="stylesheet" href="/css/theme-mode.css?v=20261122-global-light-audit5">
 <link rel="stylesheet" href="/css/member-pages-theme.css?v=20261121-audit2">
 <link rel="stylesheet" href="/css/avatar-frames.css?v=20261201-global-render-fix2">
-<style>.td-notification-link{display:flex;align-items:center;gap:8px}.td-notification-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#a879d2;color:#fff;font-size:11px;line-height:1}.td-drawer-link .td-notification-count{margin-left:auto}</style>
+<style>.td-notification-link{display:flex;align-items:center;gap:8px}.td-notification-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#a879d2;color:#fff;font-size:11px;line-height:1}.td-drawer-link .td-notification-count{margin-left:auto}.td-member-menu{padding:0!important}.td-member-menu-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:0 2px;cursor:pointer;list-style:none;user-select:none}.td-member-menu-toggle::-webkit-details-marker{display:none}.td-member-menu-toggle span:first-child{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--td-muted,#a99db5)}.td-member-menu-chevron{font-size:20px;line-height:1;color:var(--td-muted,#a99db5);transition:transform .2s}.td-member-menu[open] .td-member-menu-chevron{transform:rotate(180deg)}.td-member-menu>.td-drawer-link:first-of-type{margin-top:5px}.td-member-menu .td-drawer-logout{margin-top:6px}</style>
 <header class="site-header td-global-header">
   <div class="header-inner td-header-inner">
     <a class="brand" href="/index.php" aria-label="Truyện Đêm - Trang chủ">
@@ -96,8 +96,8 @@ try {
         <div class="td-genre-grid"><a href="/discover.php?kind=short">Truyện ngắn</a><a href="/discover.php?kind=serial">Truyện dài</a><a href="/discover.php">Truyện mới</a><a href="/discover.php">Tất cả truyện</a></div>
       <?php endif; ?>
     </section>
-    <section class="td-drawer-section">
-      <h3>GÓC THÀNH VIÊN</h3>
+    <details class="td-drawer-section td-member-menu">
+      <summary class="td-member-menu-toggle"><span>GÓC THÀNH VIÊN</span><span class="td-member-menu-chevron" aria-hidden="true">⌄</span></summary>
       <?php if ($tdMemberLoggedIn): ?>
         <a class="td-drawer-link" href="/submit_story.php"><span>▣</span> Trung tâm bài viết</a>
         <a class="td-drawer-link" href="/post-short.php"><span>✎</span> Đăng truyện ngắn</a>
@@ -115,7 +115,7 @@ try {
         <a class="td-drawer-link" href="/register.php"><span>♙</span> Tạo tài khoản</a>
         <a class="td-drawer-link" href="/shop.php"><span>✧</span> Cửa hàng</a>
       <?php endif; ?>
-    </section>
+    </details>
   </div>
 </aside>
 <script>
