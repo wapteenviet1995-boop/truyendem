@@ -3,12 +3,12 @@ if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(32)); }
 $adminCurrent = basename($_SERVER['PHP_SELF'] ?? '');
 $adminLinks = [
  ['index.php','Tổng quan','⌂'],
- ['ai.php','Trợ lý AI','✦'],
  ['review_stories.php','Duyệt bài','✓'],
  ['reports.php','Báo cáo vi phạm','⚑'],
  ['notifications.php','Thông báo','♧']
 ];
 if (($_SESSION['blog_admin_role'] ?? 'admin') === 'admin') {
+ $adminLinks[] = ['ai.php','Trợ lý AI','✦'];
  $adminLinks[] = ['stories.php?list=all','Kho truyện','▤'];
  $adminLinks[] = ['audio.php','Studio audio','♫'];
  $adminLinks[] = ['members.php','Thành viên','♙'];
