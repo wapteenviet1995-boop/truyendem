@@ -16,15 +16,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'risk_data') {
             $reads = [];
             $rewards = [];
+            $warnings = [];
             try {
                 $q = $pdo->query("SELECT e.member_id,m.display_name,e.read_date,COUNT(*) event_count,SUM(e.qualified_at IS NOT NULL) qualified_count,COUNT(DISTINCT e.story_id) story_count,COUNT(DISTINCT e.visitor_key) visitor_count,SUM(e.active_seconds) active_seconds FROM story_read_events e JOIN members m ON m.id=e.member_id WHERE e.member_id IS NOT NULL AND e.read_date>=DATE_SUB(CURDATE(),INTERVAL 14 DAY) GROUP BY e.member_id,m.display_name,e.read_date HAVING event_count>=15 OR qualified_count>=10 OR story_count>=10 ORDER BY event_count DESC LIMIT 60");
                 $reads = $q->fetchAll(PDO::FETCH_ASSOC);
-            } catch (Throwable $ignored) {}
+            } catch (Throwable $ignored) { $warnings[] = 'Chưa đọc được bảng story_read_events: '.$ignored->getMessage(); }
             try {
                 $q = $pdo->query("SELECT w.member_id,m.display_name,DATE(w.created_at) reward_date,COUNT(*) reward_count,SUM(w.amount) xu_total,COUNT(DISTINCT w.reference_id) target_count FROM wallet_transactions w JOIN members m ON m.id=w.member_id WHERE w.type='post_reward' AND w.created_at>=DATE_SUB(NOW(),INTERVAL 14 DAY) GROUP BY w.member_id,m.display_name,DATE(w.created_at) HAVING reward_count>=25 OR xu_total>=125 ORDER BY reward_count DESC LIMIT 60");
                 $rewards = $q->fetchAll(PDO::FETCH_ASSOC);
-            } catch (Throwable $ignored) {}
-            echo json_encode(['ok'=>true,'reads'=>$reads,'rewards'=>$rewards], JSON_UNESCAPED_UNICODE); exit;
+            } catch (Throwable $ignored) { $warnings[] = 'Chưa đọc được lịch sử giao dịch Xu: '.$ignored->getMessage(); }
+            echo json_encode(['ok'=>true,'reads'=>$reads,'rewards'=>$rewards,'warnings'=>$warnings], JSON_UNESCAPED_UNICODE); exit;
         }
         if ($action === 'quality_data') {
             $q = $pdo->query("SELECT s.id,s.title,s.category,s.story_kind,s.story_type,s.description,s.short_content,s.created_at,m.display_name FROM stories s LEFT JOIN members m ON m.id=s.member_id WHERE s.member_id IS NOT NULL AND s.status='draft' ORDER BY s.created_at DESC LIMIT 40");
@@ -47,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo json_encode(['ok'=>true,'items'=>$items], JSON_UNESCAPED_UNICODE); exit;
         }
         if ($action === 'member_data') {
-            $q = $pdo->query("SELECT m.id,m.display_name,m.account_type,m.is_active,m.created_at,m.last_seen_at,COUNT(DISTINCT s.id) story_count,COUNT(DISTINCT CASE WHEN s.status='published' THEN s.id END) published_count,COALESCE(SUM(DISTINCT s.views_count),0) views_count,COALESCE(SUM(DISTINCT s.likes_count),0) likes_count,COALESCE(w.balance,0) xu_balance,COALESCE(tx.tx_count,0) tx_count,COALESCE(tx.tx_net,0) tx_net FROM members m LEFT JOIN stories s ON s.member_id=m.id LEFT JOIN member_wallets w ON w.member_id=m.id LEFT JOIN (SELECT member_id,COUNT(*) tx_count,SUM(amount) tx_net FROM wallet_transactions WHERE created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY member_id) tx ON tx.member_id=m.id GROUP BY m.id,m.display_name,m.account_type,m.is_active,m.created_at,m.last_seen_at,w.balance,tx.tx_count,tx.tx_net ORDER BY m.last_seen_at DESC,m.id DESC LIMIT 60");
+            $q = $pdo->query("SELECT m.id,m.display_name,m.account_type,m.is_active,m.created_at,m.last_seen_at,COALESCE(ss.story_count,0) story_count,COALESCE(ss.published_count,0) published_count,COALESCE(ss.views_count,0) views_count,COALESCE(ss.likes_count,0) likes_count,COALESCE(w.balance,0) xu_balance,COALESCE(tx.tx_count,0) tx_count,COALESCE(tx.tx_net,0) tx_net FROM members m LEFT JOIN (SELECT member_id,COUNT(*) story_count,SUM(status='published') published_count,SUM(views_count) views_count,SUM(likes_count) likes_count FROM stories GROUP BY member_id) ss ON ss.member_id=m.id LEFT JOIN member_wallets w ON w.member_id=m.id LEFT JOIN (SELECT member_id,COUNT(*) tx_count,SUM(amount) tx_net FROM wallet_transactions WHERE created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY member_id) tx ON tx.member_id=m.id ORDER BY m.last_seen_at DESC,m.id DESC LIMIT 60");
             echo json_encode(['ok'=>true,'members'=>$q->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE); exit;
         }
         http_response_code(400); echo json_encode(['error'=>'Yêu cầu không hợp lệ.'], JSON_UNESCAPED_UNICODE); exit;
@@ -82,7 +83,7 @@ document.getElementById('loadRisk').addEventListener('click',async()=>{
  const btn=document.getElementById('loadRisk'),reads=document.getElementById('riskReads'),rewards=document.getElementById('riskRewards');btn.disabled=true;document.getElementById('riskError').style.display='none';document.getElementById('riskStatus').textContent='Đang quét...';
  try{const d=await post(location.href,{action:'risk_data'});window.tdRiskData=d;
  const render=(rows,kind)=>{const target=kind==='read'?reads:rewards;if(!rows.length){empty(target,'Không có trường hợp vượt ngưỡng cảnh báo trong dữ liệu hiện có.');return;}target.innerHTML=rows.map(x=>kind==='read'?'<article class="mon-item"><span class="mon-flag">Cần kiểm tra</span><h3>'+safe(x.display_name)+' · #'+Number(x.member_id)+'</h3><div class="mon-meta">Ngày '+safe(x.read_date)+' · '+Number(x.event_count)+' lượt ghi nhận · '+Number(x.qualified_count)+' lượt hợp lệ · '+Number(x.story_count)+' truyện · '+Number(x.visitor_count)+' mã người đọc · '+Number(x.active_seconds)+' giây hoạt động</div></article>':'<article class="mon-item"><span class="mon-flag">Cần đối soát</span><h3>'+safe(x.display_name)+' · #'+Number(x.member_id)+'</h3><div class="mon-meta">Ngày '+safe(x.reward_date)+' · '+Number(x.reward_count)+' giao dịch thưởng · '+Number(x.xu_total)+' Xu · '+Number(x.target_count)+' nội dung được thưởng</div></article>').join('');};
- render(d.reads,'read');render(d.rewards,'reward');document.getElementById('riskStatus').textContent='Đã quét: '+d.reads.length+' nhóm lượt đọc và '+d.rewards.length+' nhóm nhận xu vượt ngưỡng.';
+ render(d.reads,'read');render(d.rewards,'reward');document.getElementById('riskStatus').textContent='Đã quét: '+d.reads.length+' nhóm lượt đọc và '+d.rewards.length+' nhóm nhận xu vượt ngưỡng.'+(d.warnings&&d.warnings.length?' · Cảnh báo dữ liệu: '+d.warnings.join(' | '):'');
  }catch(e){error('riskError',e.message);document.getElementById('riskStatus').textContent='Không quét được.';}finally{btn.disabled=false;}
 });
 document.getElementById('loadQuality').addEventListener('click',async()=>{
