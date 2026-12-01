@@ -91,6 +91,34 @@ function sv_restore(PDO $pdo, int $versionId, int $storyId, int $memberId): void
     } else {
         $pdo->prepare("UPDATE chapters SET status='draft' WHERE story_id=?")->execute([$storyId]);
     }
-    // Audio file URLs and uploaded files are intentionally left untouched by text restoration.
+    // Restore audio metadata by track order without deleting uploaded files or changing row IDs.
+    if (isset($data['audio_tracks']) && is_array($data['audio_tracks'])) {
+        try {
+            $findTrack = $pdo->prepare('SELECT id FROM audio_tracks WHERE story_id=? AND track_order=? ORDER BY id LIMIT 1');
+            $updateTrack = $pdo->prepare("UPDATE audio_tracks SET title=?,audio_url=?,source_type=?,duration_seconds=?,status='draft' WHERE id=? AND story_id=?");
+            $insertTrack = $pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,?,?,'draft')");
+            $restoredOrders = [];
+            foreach ($data['audio_tracks'] as $track) {
+                if (!is_array($track)) continue;
+                $order = (int)$track['track_order'];
+                $restoredOrders[] = $order;
+                $findTrack->execute([$storyId,$order]);
+                $existingTrackId = (int)$findTrack->fetchColumn();
+                if ($existingTrackId > 0) {
+                    $updateTrack->execute([(string)$track['title'],(string)$track['audio_url'],(string)$track['source_type'],(int)$track['duration_seconds'],$existingTrackId,$storyId]);
+                } else {
+                    $insertTrack->execute([$storyId,(string)$track['title'],(string)$track['audio_url'],(string)$track['source_type'],(int)$track['duration_seconds'],$order]);
+                }
+            }
+            if ($restoredOrders) {
+                $placeholders = implode(',', array_fill(0,count($restoredOrders),'?'));
+                $pdo->prepare("UPDATE audio_tracks SET status='draft' WHERE story_id=? AND track_order NOT IN ($placeholders)")->execute(array_merge([$storyId],$restoredOrders));
+            } else {
+                $pdo->prepare("UPDATE audio_tracks SET status='draft' WHERE story_id=?")->execute([$storyId]);
+            }
+        } catch (Throwable $ignored) {
+            // Text and chapter restoration must still work if the audio table is unavailable.
+        }
+    }
     $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
 }
