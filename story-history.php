@@ -95,6 +95,22 @@ try {
         $versions = $list->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    $compareA = (int)($_GET['compare_a'] ?? 0);
+    $compareB = (int)($_GET['compare_b'] ?? 0);
+    $compareSnapshots = [];
+    if ($ready && $compareA > 0 && $compareB > 0 && $compareA !== $compareB) {
+        $compareQuery = $pdo->prepare('SELECT id,version_label,created_at,snapshot_json FROM story_versions WHERE id IN (?,?) AND story_id=? AND member_id=?');
+        $compareQuery->execute([$compareA, $compareB, $storyId, $memberId]);
+        foreach ($compareQuery->fetchAll(PDO::FETCH_ASSOC) as $compareRow) {
+            $decoded = json_decode((string)$compareRow['snapshot_json'], true);
+            if (is_array($decoded)) $compareSnapshots[(int)$compareRow['id']] = ['meta'=>$compareRow, 'data'=>$decoded];
+        }
+        if (!isset($compareSnapshots[$compareA], $compareSnapshots[$compareB])) {
+            $error = 'Không tìm thấy đủ hai phiên bản để so sánh.';
+            $compareSnapshots = [];
+        }
+    }
+
     $selectedId = (int)($_GET['version'] ?? ($versions[0]['id'] ?? 0));
     $selected = null;
     if ($ready && $selectedId > 0) {
@@ -115,7 +131,7 @@ try {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lịch sử phiên bản | Truyện Đêm</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#100e15;color:#eee;font:15px/1.65 system-ui,-apple-system,sans-serif}.wrap{max-width:1000px;margin:24px auto;padding:0 14px 60px}.hero,.panel{background:#191621;border:1px solid #393047;border-radius:15px;padding:18px;margin-bottom:16px}.hero h1{margin:0 0 6px;font-size:25px}.muted{color:#aaa}.back,a{color:#d4b8f5}.layout{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px}.history a{display:block;padding:12px;border:1px solid #393047;border-radius:10px;margin:8px 0;color:#eee;text-decoration:none}.history a.active{border-color:#b18be8;background:#282034}.history small{display:block;color:#aaa}.content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;max-height:480px;overflow:auto;background:#0d0b12;border:1px solid #393047;border-radius:10px;padding:14px}.btn{border:0;border-radius:9px;padding:11px 15px;background:#b18be8;color:#171020;font-weight:800}.notice,.error{padding:12px;border-radius:10px;margin:12px 0}.notice{background:#1c3027;color:#c9f2d8}.error{background:#3b2029;color:#ffd1da}@media(max-width:700px){.layout{grid-template-columns:1fr}.hero,.panel{padding:14px}.btn{width:100%}}
+*{box-sizing:border-box}body{margin:0;background:#100e15;color:#eee;font:15px/1.65 system-ui,-apple-system,sans-serif}.wrap{max-width:1000px;margin:24px auto;padding:0 14px 60px}.hero,.panel{background:#191621;border:1px solid #393047;border-radius:15px;padding:18px;margin-bottom:16px}.hero h1{margin:0 0 6px;font-size:25px}.muted{color:#aaa}.back,a{color:#d4b8f5}.layout{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px}.history a{display:block;padding:12px;border:1px solid #393047;border-radius:10px;margin:8px 0;color:#eee;text-decoration:none}.history a.active{border-color:#b18be8;background:#282034}.history small{display:block;color:#aaa}.content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;max-height:480px;overflow:auto;background:#0d0b12;border:1px solid #393047;border-radius:10px;padding:14px}.btn{border:0;border-radius:9px;padding:11px 15px;background:#b18be8;color:#171020;font-weight:800}.notice,.error{padding:12px;border-radius:10px;margin:12px 0}.notice{background:#1c3027;color:#c9f2d8}.error{background:#3b2029;color:#ffd1da}@media(max-width:700px){.layout{grid-template-columns:1fr}.hero,.panel{padding:14px}.btn{width:100%}#version-diff section>div{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body><main class="wrap">
@@ -126,6 +142,44 @@ try {
 <?php if (!$ready): ?><p class="error">Chưa cài đặt bảng lịch sử phiên bản. Hãy chạy migration story_versions trong phpMyAdmin.</p><?php endif; ?>
 <?php if ($notice !== ''): ?><p class="notice"><?=td_history_escape($notice)?></p><?php endif; ?>
 <?php if ($error !== ''): ?><p class="error"><?=td_history_escape($error)?></p><?php endif; ?>
+<section class="panel">
+<h2>So sánh hai phiên bản</h2>
+<p class="muted">Chọn bản cũ và bản mới để xem phần nội dung khác nhau. Dữ liệu gốc không bị thay đổi.</p>
+<form method="get" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<input type="hidden" name="id" value="<?=$storyId?>">
+<label>Bản cũ<select name="compare_a" required style="display:block;width:100%;padding:11px;margin-top:5px;background:#0d0b12;color:#eee;border:1px solid #51445f;border-radius:8px">
+<option value="">Chọn phiên bản</option>
+<?php foreach ($versions as $v): ?><option value="<?=(int)$v['id']?>" <?=$compareA===(int)$v['id']?'selected':''?>><?=td_history_escape($v['version_label'].' · '.date('d/m/Y H:i',strtotime($v['created_at'])))?></option><?php endforeach; ?>
+</select></label>
+<label>Bản mới<select name="compare_b" required style="display:block;width:100%;padding:11px;margin-top:5px;background:#0d0b12;color:#eee;border:1px solid #51445f;border-radius:8px">
+<option value="">Chọn phiên bản</option>
+<?php foreach ($versions as $v): ?><option value="<?=(int)$v['id']?>" <?=$compareB===(int)$v['id']?'selected':''?>><?=td_history_escape($v['version_label'].' · '.date('d/m/Y H:i',strtotime($v['created_at'])))?></option><?php endforeach; ?>
+</select></label><button class="btn" type="submit" style="grid-column:1/-1">So sánh phiên bản</button>
+</form>
+<?php if ($compareSnapshots): ?>
+<div class="notice">Đang so sánh: <strong><?=td_history_escape($compareSnapshots[$compareA]['meta']['version_label'])?></strong> → <strong><?=td_history_escape($compareSnapshots[$compareB]['meta']['version_label'])?></strong></div>
+<div id="version-diff"></div>
+<script type="application/json" id="version-compare-data"><?=json_encode(['old'=>$compareSnapshots[$compareA]['data'],'new'=>$compareSnapshots[$compareB]['data']], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE)?></script>
+<script>
+(function(){
+ const node=document.getElementById('version-compare-data'),out=document.getElementById('version-diff');
+ if(!node||!out)return;
+ let data;try{data=JSON.parse(node.textContent)}catch(e){out.textContent='Không đọc được dữ liệu so sánh.';return}
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const sections=[];
+ const add=(name,a,b)=>{a=String(a??'');b=String(b??'');if(a!==b)sections.push({name,a,b})};
+ const os=data.old.story||{},ns=data.new.story||{};
+ add('Tên truyện',os.title,ns.title);add('Mô tả',os.description,ns.description);add('Nội dung truyện ngắn',os.short_content,ns.short_content);
+ const chapters=new Map((data.old.chapters||[]).map(x=>[String(x.chapter_number),x]));
+ (data.new.chapters||[]).forEach(x=>{const old=chapters.get(String(x.chapter_number))||{};add('Chương '+x.chapter_number+' · Tiêu đề',old.title,x.title);add('Chương '+x.chapter_number+' · Nội dung',old.content,x.content);chapters.delete(String(x.chapter_number))});
+ chapters.forEach((x,k)=>add('Chương '+k+' · Đã bị xóa ở bản mới',x.content,''));
+ if(!sections.length){out.innerHTML='<p class="muted">Hai phiên bản không có khác biệt ở các trường nội dung chính.</p>';return}
+ out.innerHTML=sections.map(s=>'<section style="margin-top:16px"><h3>'+esc(s.name)+'</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><small style="color:#ff9aa8">BẢN CŨ</small><pre class="content" style="white-space:pre-wrap">'+esc(s.a||'— Trống —')+'</pre></div><div><small style="color:#9be7b1">BẢN MỚI</small><pre class="content" style="white-space:pre-wrap">'+esc(s.b||'— Trống —')+'</pre></div></div></section>').join('');
+})();
+</script>
+<?php endif; ?>
+</section>
+
 <section class="panel"><div class="layout"><aside class="history"><h2>Các lần lưu</h2>
 <?php if (!$versions): ?><p class="muted">Chưa có phiên bản nào được lưu.</p><?php else: foreach ($versions as $v): ?><a class="<?=$selectedId === (int)$v['id'] ? 'active' : ''?>" href="story-history.php?id=<?=$storyId?>&version=<?=(int)$v['id']?>"><strong><?=td_history_escape($v['version_label'])?></strong><small><?=td_history_escape(date('d/m/Y H:i:s', strtotime($v['created_at'])))?></small></a><?php endforeach; endif; ?>
 </aside><div><h2>Xem nội dung đã lưu</h2>
