@@ -42,8 +42,8 @@ try{
   $check=$pdo->prepare("SELECT id FROM stories WHERE id=? AND member_id=? AND status='draft' AND story_kind=? AND story_type=? FOR UPDATE");
   $check->execute([$storyId,$memberId,$storyKind,$storyType]);
   if(!$check->fetchColumn())throw new RuntimeException('Bản nháp không còn thuộc tài khoản của bạn.');
-  $pdo->prepare("UPDATE stories SET title=?,description=?,cover_url=?,category=?,short_content=?,updated_at=NOW() WHERE id=? AND member_id=? AND status='draft'")
-   ->execute([$title!==''?$title:'Bản nháp chưa đặt tên',$description,$cover!==''?$cover:null,$category,$mode==='short'?$short:null,$storyId,$memberId]);
+  $pdo->prepare("UPDATE stories SET title=?,description=?,cover_url=IF(?='',cover_url,?),category=?,short_content=?,updated_at=NOW() WHERE id=? AND member_id=? AND status='draft'")
+   ->execute([$title!==''?$title:'Bản nháp chưa đặt tên',$description,$cover,$cover,$category,$mode==='short'?$short:null,$storyId,$memberId]);
  }else{
   $uniqueSlug=$slug.'-'.bin2hex(random_bytes(5));
   $pdo->prepare("INSERT INTO stories(title,slug,author,member_id,description,cover_url,category,story_type,status,story_kind,short_content) VALUES(?,?,?,?,?,?,?,?, 'draft',?,?)")
