@@ -93,7 +93,7 @@ body.story-site .story-main{
 .story-site .comment-compose-foot .story-btn{min-height:40px}
 .story-site .comment-reply-toggle{
   margin-top:8px;padding:6px 0;border:0;background:none;color:#c5a7e8;
-  font:700 .8rem inherit;cursor:pointer;
+  font-size:.8rem;font-weight:700;font-family:inherit;cursor:pointer;
 }
 .story-site .comment-reply-form[hidden]{display:none!important}
 .story-site .comment-reply-form-actions{display:flex;gap:7px}
