@@ -45,7 +45,39 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  else{
   try{
    $action=(string)($_POST['action']??'');
-   if($action==='create_story'){
+   if($action==='rename_draft'){
+    $draftId=(int)($_POST['story_id']??0);$newTitle=trim((string)($_POST['draft_title']??''));
+    if($newTitle===''||mb_strlen($newTitle)>220)$error='Tên bản nháp cần từ 1 đến 220 ký tự.';
+    else{
+     $pdo->beginTransaction();$lock=$pdo->prepare("SELECT id FROM stories WHERE id=? AND member_id=? AND status='draft' FOR UPDATE");$lock->execute([$draftId,$memberId]);
+     if(!$lock->fetchColumn())throw new RuntimeException('Không tìm thấy bản nháp của bạn.');
+     $base=ss_slug($newTitle);if($base==='')$base='ban-nhap';$slug=$base.'-'.bin2hex(random_bytes(4));
+     $pdo->prepare("UPDATE stories SET title=?,slug=?,updated_at=NOW() WHERE id=? AND member_id=? AND status='draft'")->execute([$newTitle,$slug,$draftId,$memberId]);
+     $pdo->commit();header('Location: submit_story.php?state=draft&manage=renamed#my-stories');exit;
+    }
+   }elseif($action==='duplicate_draft'){
+    $draftId=(int)($_POST['story_id']??0);$pdo->beginTransaction();
+    $lock=$pdo->prepare("SELECT * FROM stories WHERE id=? AND member_id=? AND status='draft' FOR UPDATE");$lock->execute([$draftId,$memberId]);$original=$lock->fetch(PDO::FETCH_ASSOC);
+    if(!$original)throw new RuntimeException('Không tìm thấy bản nháp để nhân bản.');
+    $copyTitle=mb_substr((string)$original['title'].' (bản sao)',0,220);$base=ss_slug($copyTitle);if($base==='')$base='ban-nhap';$copySlug=$base.'-'.bin2hex(random_bytes(4));
+    $pdo->prepare("INSERT INTO stories(title,slug,author,member_id,description,cover_url,category,story_type,status,story_kind,short_content) VALUES(?,?,?,?,?,?,?,?, 'draft',?,?)")
+     ->execute([$copyTitle,$copySlug,(string)$original['author'],$memberId,(string)$original['description'],(string)$original['cover_url'],(string)$original['category'],(string)$original['story_type'],(string)$original['story_kind'],$original['short_content']]);
+    $copyId=(int)$pdo->lastInsertId();
+    $chapters=$pdo->prepare('SELECT chapter_number,title,content,is_locked,unlock_price FROM chapters WHERE story_id=? ORDER BY chapter_number,id');$chapters->execute([$draftId]);
+    $insertChapter=$pdo->prepare("INSERT INTO chapters(story_id,chapter_number,title,content,is_locked,unlock_price,status) VALUES(?,?,?,?,?,?,'draft')");
+    foreach($chapters->fetchAll(PDO::FETCH_ASSOC) as $chapter)$insertChapter->execute([$copyId,(int)$chapter['chapter_number'],(string)$chapter['title'],(string)$chapter['content'],(int)$chapter['is_locked'],(int)$chapter['unlock_price']]);
+    $tracks=$pdo->prepare('SELECT chapter_id,title,audio_url,source_type,duration_seconds,track_order FROM audio_tracks WHERE story_id=? ORDER BY track_order,id');$tracks->execute([$draftId]);
+    $insertTrack=$pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,?,?,?,?,?,?,'draft')");
+    foreach($tracks->fetchAll(PDO::FETCH_ASSOC) as $track)$insertTrack->execute([$copyId,$track['chapter_id']===null?null:(int)$track['chapter_id'],(string)$track['title'],(string)$track['audio_url'],(string)$track['source_type'],(int)$track['duration_seconds'],(int)$track['track_order']]);
+    $pdo->commit();header('Location: submit_story.php?state=draft&manage=duplicated#my-stories');exit;
+   }elseif($action==='delete_draft'){
+    $draftId=(int)($_POST['story_id']??0);$pdo->beginTransaction();$lock=$pdo->prepare("SELECT id FROM stories WHERE id=? AND member_id=? AND status='draft' FOR UPDATE");$lock->execute([$draftId,$memberId]);
+    if(!$lock->fetchColumn())throw new RuntimeException('Không tìm thấy bản nháp để xóa.');
+    $pdo->prepare('DELETE FROM audio_tracks WHERE story_id=?')->execute([$draftId]);$pdo->prepare('DELETE FROM chapters WHERE story_id=?')->execute([$draftId]);
+    $pdo->prepare("DELETE FROM stories WHERE id=? AND member_id=? AND status='draft'")->execute([$draftId,$memberId]);
+    if($pdo->rowCount()!==1)throw new RuntimeException('Không thể xóa bản nháp này.');
+    $pdo->commit();header('Location: submit_story.php?state=draft&manage=deleted#my-stories');exit;
+   }elseif($action==='create_story'){
     $title=trim((string)($_POST['title']??''));$kind=$postMode==='serial'?'serial':'short';
     $category=trim((string)($_POST['category']??''))?:'Truyện mới';$description=trim((string)($_POST['description']??''));
     $cover=trim((string)($_POST['cover_url']??''));$short=trim((string)($_POST['short_content']??''));
