@@ -9,6 +9,7 @@ $adminLinks = [
 ];
 if (($_SESSION['blog_admin_role'] ?? 'admin') === 'admin') {
  $adminLinks[] = ['ai.php','Trợ lý AI','✦'];
+ $adminLinks[] = ['ai-monitor.php','AI giám sát','◈'];
  $adminLinks[] = ['stories.php?list=all','Kho truyện','▤'];
  $adminLinks[] = ['audio.php','Studio audio','♫'];
  $adminLinks[] = ['members.php','Thành viên','♙'];
