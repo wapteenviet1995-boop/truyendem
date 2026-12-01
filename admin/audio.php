@@ -6,6 +6,7 @@ if (($_SESSION['blog_admin_role'] ?? 'admin') !== 'admin') { http_response_code(
 if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['csrf']; $error='';
 function audio_h($v): string { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
+function audio_is_http_url(string $url): bool { $parts=parse_url($url); return filter_var($url,FILTER_VALIDATE_URL)!==false && isset($parts['scheme']) && in_array(strtolower((string)$parts['scheme']),['http','https'],true) && !empty($parts['host']); }
 function audio_back(int $story=0): void { header('Location: audio.php'.($story?'?story='.$story:'')); exit; }
 try {
  $pdo->query('SELECT 1 FROM audio_tracks LIMIT 1');
@@ -26,7 +27,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($title==='')throw new RuntimeException('Vui lòng nhập tên audio.');
     if(!empty($_FILES['audio_file']['name'])){
      $f=$_FILES['audio_file'];
-     if(($f['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Tải file thất bại. Kiểm tra giới hạn upload của hosting.');
+     if(($f['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException(((int)($f['error']??0)===UPLOAD_ERR_INI_SIZE||(int)($f['error']??0)===UPLOAD_ERR_FORM_SIZE)?'File vượt giới hạn upload của hosting. Hãy giảm dung lượng hoặc dùng link audio.':'Tải file thất bại. Vui lòng chọn lại file.');
+     if(!is_uploaded_file((string)($f['tmp_name']??'')))throw new RuntimeException('Tệp audio tải lên không hợp lệ.');
      if((int)$f['size']>25*1024*1024)throw new RuntimeException('File vượt quá 25 MB. Hãy dùng link MP3 hoặc nén file.');
      $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
      $allowed=['audio/mpeg'=>'mp3','audio/mp3'=>'mp3','audio/mp4'=>'m4a','audio/x-m4a'=>'m4a','audio/aac'=>'aac','audio/ogg'=>'ogg','application/ogg'=>'ogg','audio/wav'=>'wav','audio/x-wav'=>'wav','audio/vnd.wave'=>'wav'];
@@ -37,7 +39,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     } elseif($url===''){
      if($id){$q=$pdo->prepare('SELECT audio_url,source_type FROM audio_tracks WHERE id=?');$q->execute([$id]);$old=$q->fetch();if($old){$url=$old['audio_url'];$source=$old['source_type'];}}
     }
-    if($url===''||($source==='link'&&!filter_var($url,FILTER_VALIDATE_URL)))throw new RuntimeException('Hãy tải file lên hoặc nhập đường dẫn MP3 hợp lệ.');
+    if($url===''||($source==='link'&&!audio_is_http_url($url)))throw new RuntimeException('Hãy tải file lên hoặc nhập đường dẫn MP3 HTTP/HTTPS hợp lệ.');
     if($id){$q=$pdo->prepare('UPDATE audio_tracks SET story_id=?,chapter_id=?,title=?,audio_url=?,source_type=?,duration_seconds=?,track_order=?,status=? WHERE id=?');$q->execute([$storyId,$chapterId,$title,$url,$source,$duration,$order,$status,$id]);}
     else{$q=$pdo->prepare('INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,?,?,?,?,?,?,?)');$q->execute([$storyId,$chapterId,$title,$url,$source,$duration,$order,$status]);}
     audio_back($storyId);
