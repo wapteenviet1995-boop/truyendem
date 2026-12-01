@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/../includes/db.php';
 if (empty($_SESSION['blog_admin_id'])) { header('Location: login.php'); exit; }
+if (($_SESSION['blog_admin_role'] ?? '') !== 'admin') { header('Location: review_stories.php'); exit; }
 $posts = $pdo->query('SELECT id,title,slug,status,created_at,story_type,story_kind FROM stories ORDER BY id DESC')->fetchAll();
 if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(32)); }
 $totalPosts = count($posts);

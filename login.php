@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/login-rate-limit.php';
 
 if (!empty($_SESSION['member_id'])) { header('Location: account.php'); exit; }
 if (empty($_SESSION['member_csrf'])) $_SESSION['member_csrf'] = bin2hex(random_bytes(32));
@@ -14,19 +15,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['member_csrf'], $csrf)) {
         $error = 'Phiên đăng nhập đã hết hạn. Hãy tải lại trang và thử lại.';
     } else {
-        $stmt = $pdo->prepare('SELECT id,display_name,email,password_hash FROM members WHERE email=? AND is_active=1 LIMIT 1');
-        $stmt->execute([$email]);
-        $member = $stmt->fetch();
-        if ($member && password_verify($password, $member['password_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['member_id'] = (int)$member['id'];
-            $_SESSION['member_name'] = $member['display_name'];
-            $_SESSION['member_csrf'] = bin2hex(random_bytes(32));
-            $pdo->prepare('UPDATE members SET last_login_at=NOW() WHERE id=?')->execute([$member['id']]);
-            header('Location: account.php');
-            exit;
+        $ipWait = td_login_limit_check('member-login-ip', 'all', 10, 900);
+        if ($ipWait > 0) {
+            $error = 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng chờ khoảng 15 phút rồi thử lại.';
+        } else {
+            $stmt = $pdo->prepare('SELECT id,display_name,email,password_hash FROM members WHERE email=? AND is_active=1 LIMIT 1');
+            $stmt->execute([$email]);
+            $member = $stmt->fetch();
+            if ($member && password_verify($password, $member['password_hash'])) {
+                session_regenerate_id(true);
+                $_SESSION['member_id'] = (int)$member['id'];
+                $_SESSION['member_name'] = $member['display_name'];
+                $_SESSION['member_csrf'] = bin2hex(random_bytes(32));
+                $pdo->prepare('UPDATE members SET last_login_at=NOW() WHERE id=?')->execute([$member['id']]);
+                header('Location: account.php');
+                exit;
+            }
+            $ipWait = td_login_limit_fail('member-login-ip', 'all', 10, 900);
+            $error = ($ipWait > 0)
+                ? 'Bạn đã thử sai quá nhiều lần. Tài khoản tạm khóa đăng nhập trong khoảng 15 phút.'
+                : 'Email hoặc mật khẩu không chính xác.';
         }
-        $error = 'Email hoặc mật khẩu không chính xác.';
     }
 }
 ?>
