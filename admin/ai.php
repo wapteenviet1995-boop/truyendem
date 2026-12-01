@@ -62,6 +62,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if ($action === 'admin_command') {
+        $command = trim((string)($_POST['command'] ?? ''));
+        if ($command === '' || mb_strlen($command, 'UTF-8') > 500) {
+            http_response_code(422); echo json_encode(['error'=>'Hãy nhập một lệnh quản trị rõ ràng, tối đa 500 ký tự.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $normalized = mb_strtolower($command, 'UTF-8');
+        if (function_exists('iconv')) {
+            $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $normalized);
+            if ($ascii !== false) $normalized = $ascii;
+        }
+        $normalized = trim((string)preg_replace('/[^a-z0-9@._#-]+/', ' ', $normalized));
+        $normalized = preg_replace('/\\s+/', ' ', $normalized);
+        try {
+            if (preg_match('/^(?:khoa|tat|dong) binh luan$/', $normalized)) {
+                $pdo->prepare("INSERT INTO site_settings(setting_key,setting_value) VALUES('comments_enabled','0') ON DUPLICATE KEY UPDATE setting_value='0'")->execute();
+                error_log('TruyenDem AI admin command: comments disabled by admin_id='.(int)$_SESSION['blog_admin_id']);
+                echo json_encode(['ok'=>true,'executed'=>true,'message'=>'Đã khóa bình luận trên toàn website.'], JSON_UNESCAPED_UNICODE); exit;
+            }
+            if (preg_match('/^(?:mo|bat) binh luan$/', $normalized)) {
+                $pdo->prepare("INSERT INTO site_settings(setting_key,setting_value) VALUES('comments_enabled','1') ON DUPLICATE KEY UPDATE setting_value='1'")->execute();
+                error_log('TruyenDem AI admin command: comments enabled by admin_id='.(int)$_SESSION['blog_admin_id']);
+                echo json_encode(['ok'=>true,'executed'=>true,'message'=>'Đã mở lại bình luận trên toàn website.'], JSON_UNESCAPED_UNICODE); exit;
+            }
+            $storyAction = null; $memberAction = null; $target = '';
+            if (preg_match('/^(?:xoa|go bo) (?:bai viet|truyen)(?: co tieu de)? (.+)$/', $normalized, $m)) {
+                $storyAction = 'delete'; $target = trim($m[1]);
+            } elseif (preg_match('/^(?:khoa|chan) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
+                $memberAction = 'lock'; $target = trim($m[1]);
+            } elseif (preg_match('/^(?:mo khoa|mo) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
+                $memberAction = 'unlock'; $target = trim($m[1]);
+            } elseif (preg_match('/^(?:xoa|xoa vinh vien) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
+                $memberAction = 'delete'; $target = trim($m[1]);
+            }
+            if ($target === '') {
+                http_response_code(422);
+                echo json_encode(['error'=>'Mình chưa nhận diện được lệnh. Ví dụ: “xóa bài viết ID 123”, “khóa nick ten_thanh_vien”, “xóa nick email@example.com”, hoặc “khóa bình luận”.'], JSON_UNESCAPED_UNICODE); exit;
+            }
+            if ($storyAction === 'delete') {
+                if (preg_match('/^(?:id )?#?(\\d+)$/', $target, $idMatch)) {
+                    $q=$pdo->prepare('SELECT id,title FROM stories WHERE id=? LIMIT 2'); $q->execute([(int)$idMatch[1]]);
+                } else {
+                    $q=$pdo->prepare('SELECT id,title FROM stories WHERE title=? OR slug=? ORDER BY id DESC LIMIT 2'); $q->execute([$target,$target]);
+                }
+                $matches=$q->fetchAll(PDO::FETCH_ASSOC);
+                if (count($matches) !== 1) {
+                    http_response_code(422);
+                    echo json_encode(['error'=>count($matches)>1?'Có nhiều truyện trùng tên. Hãy dùng lệnh với ID, ví dụ: xóa bài viết ID 123.':'Không tìm thấy bài viết khớp chính xác. Hãy dùng đúng tiêu đề, slug hoặc ID.'], JSON_UNESCAPED_UNICODE); exit;
+                }
+                $storyId=(int)$matches[0]['id']; $storyTitle=(string)$matches[0]['title'];
+                $pdo->prepare('DELETE FROM stories WHERE id=?')->execute([$storyId]);
+                error_log('TruyenDem AI admin command: deleted story_id='.$storyId.' admin_id='.(int)$_SESSION['blog_admin_id']);
+                echo json_encode(['ok'=>true,'executed'=>true,'message'=>'Đã xóa bài viết “'.$storyTitle.'” (ID '.$storyId.').'], JSON_UNESCAPED_UNICODE); exit;
+            }
+            if ($memberAction !== null) {
+                if (preg_match('/^(?:id )?#?(\\d+)$/', $target, $idMatch)) {
+                    $q=$pdo->prepare('SELECT id,display_name,email,is_active FROM members WHERE id=? LIMIT 2'); $q->execute([(int)$idMatch[1]]);
+                } else {
+                    $q=$pdo->prepare('SELECT id,display_name,email,is_active FROM members WHERE display_name=? OR email=? ORDER BY id DESC LIMIT 2'); $q->execute([$target,$target]);
+                }
+                $matches=$q->fetchAll(PDO::FETCH_ASSOC);
+                if (count($matches) !== 1) {
+                    http_response_code(422);
+                    echo json_encode(['error'=>count($matches)>1?'Có nhiều tài khoản trùng tên. Hãy dùng email hoặc ID thành viên.':'Không tìm thấy tài khoản khớp chính xác. Hãy dùng đúng tên hiển thị, email hoặc ID.'], JSON_UNESCAPED_UNICODE); exit;
+                }
+                $member=$matches[0]; $memberId=(int)$member['id'];
+                if ($memberAction === 'delete') {
+                    $pdo->prepare('DELETE FROM members WHERE id=?')->execute([$memberId]);
+                    $message='Đã xóa tài khoản “'.(string)$member['display_name'].'” (ID '.$memberId.').';
+                } else {
+                    $active=$memberAction === 'unlock' ? 1 : 0;
+                    $pdo->prepare('UPDATE members SET is_active=? WHERE id=?')->execute([$active,$memberId]);
+                    $message=($active ? 'Đã mở khóa' : 'Đã khóa').' tài khoản “'.(string)$member['display_name'].'” (ID '.$memberId.').';
+                }
+                error_log('TruyenDem AI admin command: member_'.$memberAction.' member_id='.$memberId.' admin_id='.(int)$_SESSION['blog_admin_id']);
+                echo json_encode(['ok'=>true,'executed'=>true,'message'=>$message], JSON_UNESCAPED_UNICODE); exit;
+            }
+            http_response_code(422);
+            echo json_encode(['error'=>'Lệnh chưa được hỗ trợ. Hãy nêu rõ thao tác và đúng tiêu đề, email hoặc ID đối tượng.'], JSON_UNESCAPED_UNICODE); exit;
+        } catch (Throwable $e) {
+            error_log('TruyenDem AI admin command failed: '.$e->getMessage());
+            http_response_code(500);
+            echo json_encode(['error'=>'Không thực hiện được lệnh. Có thể dữ liệu liên quan đang bị ràng buộc hoặc bảng cài đặt chưa sẵn sàng.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+    }
+
     if ($apiKey === '') {
         http_response_code(503); echo json_encode(['error'=>'Chưa cấu hình Gemini API key trong includes/gemini.php.'], JSON_UNESCAPED_UNICODE); exit;
     }
@@ -184,6 +269,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <header class="ai-admin-head"><h1>✦ Trợ lý AI quản trị</h1><p>Phân tích, hỗ trợ quản trị và sáng tác truyện ngắn bằng Gemini.</p></header>
 <?php if($apiKey===''): ?><div class="ai-admin-alert"><strong>Chưa kết nối Gemini.</strong> Tạo file <code>includes/gemini.php</code> trên hosting và đặt API key trong file đó. Không đưa khóa lên GitHub hoặc gửi qua khung chat.</div><?php endif; ?>
 <section class="ai-admin-card">
+<h2 style="margin:0 0 10px;color:#202b40;font-size:19px">⚙️ Thực thi lệnh quản trị</h2>
+<p style="margin:0 0 14px;color:#68758b;line-height:1.6">Bạn ra lệnh trực tiếp, hệ thống sẽ thực hiện ngay nếu xác định được chính xác đối tượng. Lệnh xóa là vĩnh viễn và không thể hoàn tác; nếu tên trùng, hãy dùng ID hoặc email.</p>
+<label for="adminCommand">Lệnh của Admin</label>
+<input id="adminCommand" maxlength="500" placeholder="Ví dụ: khóa bình luận | xóa bài viết ID 123 | khóa nick ten_thanh_vien">
+<button class="ai-admin-submit" id="runAdminCommand" type="button">⚡ Thực hiện lệnh</button>
+<span class="ai-admin-status" id="commandStatus">Chỉ Admin mới có quyền sử dụng.</span>
+<div class="ai-admin-error" id="commandError"></div>
+<div id="commandResult" class="ai-admin-result" style="margin-top:12px"></div>
+<p class="ai-admin-hint">Lệnh hỗ trợ: xóa bài viết theo tiêu đề/slug/ID; khóa, mở khóa hoặc xóa tài khoản theo tên/email/ID; khóa hoặc mở bình luận toàn website.</p>
+</section>
+<section class="ai-admin-card">
 <h2 style="margin:0 0 14px;color:#202b40;font-size:19px">✍️ AI sáng tác truyện ngắn</h2>
 <div class="ai-writer-fields">
 <div><label for="storyTitle">Tên truyện (có thể để trống để AI đặt)</label><input id="storyTitle" maxlength="220" placeholder="Ví dụ: Tiếng Gõ Sau Cánh Cửa"></div>
@@ -221,6 +317,8 @@ write?.addEventListener('click',async()=>{write.disabled=true;writeError.style.d
 const save=document.getElementById('saveStoryDraft'),saveError=document.getElementById('saveError');
 save?.addEventListener('click',async()=>{save.disabled=true;saveError.style.display='none';try{const data=await post({action:'save_draft',title:document.getElementById('generatedTitle').value,description:document.getElementById('generatedDescription').value,content:document.getElementById('generatedContent').value});save.textContent='✓ Đã lưu bản nháp';const link=document.createElement('a');link.href=data.url;link.textContent=' Mở Kho truyện (bản nháp)';link.style.marginLeft='10px';save.parentNode.appendChild(link);}catch(e){showError(saveError,e.message);}finally{save.disabled=false;}});
 document.getElementById('copyStory')?.addEventListener('click',async()=>{const text=document.getElementById('generatedContent').value;try{await navigator.clipboard.writeText(text);document.getElementById('copyStory').textContent='✓ Đã sao chép';}catch(e){showError(saveError,'Trình duyệt không cho phép sao chép tự động. Hãy chọn nội dung và sao chép thủ công.');}});
+const commandInput=document.getElementById('adminCommand'),commandButton=document.getElementById('runAdminCommand'),commandError=document.getElementById('commandError'),commandResult=document.getElementById('commandResult'),commandStatus=document.getElementById('commandStatus');
+commandButton?.addEventListener('click',async()=>{const command=commandInput.value.trim();if(!command){showError(commandError,'Bạn hãy nhập lệnh quản trị.');return;}commandButton.disabled=true;commandError.style.display='none';commandResult.textContent='Đang xử lý lệnh...';try{const data=await post({action:'admin_command',command});commandResult.textContent=data.message||'Đã hoàn tất.';commandStatus.textContent='Đã thực hiện thành công.';commandInput.value='';}catch(e){commandResult.textContent='';showError(commandError,e.message);commandStatus.textContent='Lệnh chưa được thực hiện.';}finally{commandButton.disabled=false;}});
 const btn=document.getElementById('aiRun'),prompt=document.getElementById('aiPrompt'),task=document.getElementById('aiTask'),result=document.getElementById('aiResult'),error=document.getElementById('aiError'),status=document.getElementById('aiStatus');
 btn?.addEventListener('click',async()=>{if(!prompt.value.trim()){showError(error,'Bạn hãy nhập nội dung cần phân tích.');return;}btn.disabled=true;error.style.display='none';status.textContent='Gemini đang xử lý...';result.textContent='Đang chờ phản hồi từ Gemini…';try{const data=await post({action:'generate',task:task.value,prompt:prompt.value});result.textContent=data.answer;status.textContent='Còn khoảng '+data.remaining+' lượt trong giờ hiện tại.';}catch(e){result.textContent='Chưa có kết quả.';showError(error,e.message);status.textContent='Vui lòng kiểm tra kết nối và thử lại.';}finally{btn.disabled=false;}});
 })();
