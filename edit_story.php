@@ -44,7 +44,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($uploadError!=='')$error=$uploadError;
     elseif($title===''||mb_strlen($title)>220)$error='Tên truyện không được để trống và tối đa 220 ký tự.';
     elseif(mb_strlen($category)>100)$error='Thể loại tối đa 100 ký tự.';
-    elseif($cover!==''&&!filter_var($cover,FILTER_VALIDATE_URL)&&!preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~',$cover))$error='Link ảnh bìa không hợp lệ.';
+    elseif($cover!==''&&!es_is_http_url($cover)&&!preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~',$cover))$error='Link ảnh bìa không hợp lệ.';
     elseif($story['story_kind']==='short'&&$story['story_type']!=='audio'&&$short==='')$error='Bạn cần nhập nội dung truyện ngắn.';
     else{
      $pdo->beginTransaction();
@@ -102,7 +102,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }elseif($audioUrl!==''){$source='link';}
     elseif($currentTrack){$audioUrl=(string)$currentTrack['audio_url'];$source=(string)$currentTrack['source_type'];}
     if($trackTitle==='')$trackTitle=(string)$story['title'];
-    if($audioUrl===''||($source==='link'&&!filter_var($audioUrl,FILTER_VALIDATE_URL))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy tải file audio hoặc nhập đường dẫn MP3 hợp lệ.');
+    if($audioUrl===''||($source==='link'&&!es_is_http_url($audioUrl))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy tải file audio hoặc nhập đường dẫn MP3 hợp lệ.');
     $pdo->beginTransaction();
     if($currentTrack){$pdo->prepare("UPDATE audio_tracks SET title=?,audio_url=?,source_type=?,status='draft' WHERE id=? AND story_id=?")->execute([$trackTitle,$audioUrl,$source,$oldTrackId,$storyId]);}
     else{$pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,0,1,'draft')")->execute([$storyId,$trackTitle,$audioUrl,$source]);}

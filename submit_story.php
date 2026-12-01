@@ -78,9 +78,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
     if($uploadError!=='')$error=$uploadError;
     elseif($title===''||mb_strlen($title)>220)$error='Tên truyện không được để trống và tối đa 220 ký tự.';
-    elseif($cover!==''&&!filter_var($cover,FILTER_VALIDATE_URL)&&!preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~',$cover))$error='Link ảnh bìa không hợp lệ.';
+    elseif($cover!==''&&!ss_is_http_url($cover)&&!preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~',$cover))$error='Link ảnh bìa không hợp lệ.';
     elseif(in_array($storyType,['audio','both'],true) && $audioFileUrl==='' && ($audioUrl==='' || !ss_is_http_url($audioUrl)))$error='Nội dung audio cần tải file hoặc nhập link MP3 hợp lệ.';
-    elseif(in_array($storyType,['audio','both'],true) && $audioUrl!=='' && !filter_var($audioUrl,FILTER_VALIDATE_URL))$error='Link audio không hợp lệ.';
+    elseif(in_array($storyType,['audio','both'],true) && $audioUrl!=='' && !ss_is_http_url($audioUrl))$error='Link audio không hợp lệ.';
     elseif($storyType!=='audio' && $kind==='short'&&$short==='')$error='Bạn cần nhập nội dung truyện ngắn.';
     elseif($storyType!=='audio' && $kind==='serial'&&($chapterTitle===''||$chapterBody===''))$error='Truyện nhiều chương cần có tên và nội dung chương đầu tiên.';
     elseif($postMode==='serial'&&!empty($_POST['chapter_locked'])&&((int)($_POST['chapter_price']??0)<1||(int)($_POST['chapter_price']??0)>100000))$error='Giá mở khóa phải từ 1 đến 100.000 Xu.';
@@ -131,7 +131,6 @@ function ss_h($v):string{return htmlspecialchars((string)($v??''),ENT_QUOTES|ENT
 </style><link rel="stylesheet" href="/css/truyenhub-theme.css?v=20261113-1">
 <link rel="stylesheet" href="css/story-editor.css?v=20261114-1"><link rel="stylesheet" href="/css/member-posts.css?v=20261121-v1"><link rel="stylesheet" href="/css/site-matte-black.css?v=20261114-matte1">
 </head><body class="story-site">
-<?php require __DIR__ . '/includes/header.php'; ?>
 <?php require __DIR__ . '/includes/header.php'; ?>
 <main class="submit-wrap member-posts-wrap">
 <section class="member-posts-hero"><div><span class="member-posts-kicker">KHÔNG GIAN SÁNG TÁC</span><h1><?= $postMode==='hub'?'Trung tâm bài viết':($postMode==='short'?'Đăng truyện ngắn':($postMode==='audio'?'Đăng truyện audio':'Đăng truyện dài')) ?></h1><p><?= $postMode==='hub'?'Chọn đúng loại tác phẩm để bắt đầu sáng tác và quản lý bài viết.':'Biểu mẫu riêng được tối ưu cho từng loại nội dung.' ?></p></div><a href="<?= $postMode==='hub'?'#post-types':'/submit_story.php' ?>"><?= $postMode==='hub'?'＋ Chọn loại bài':'← Trung tâm bài viết' ?></a></section>
