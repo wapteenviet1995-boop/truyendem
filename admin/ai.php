@@ -5,9 +5,20 @@ require __DIR__ . '/../includes/db.php';
 if (empty($_SESSION['blog_admin_id'])) { header('Location: login.php'); exit; }
 if (($_SESSION['blog_admin_role'] ?? '') !== 'admin') { http_response_code(403); exit('Bạn không có quyền truy cập công cụ AI quản trị.'); }
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
-$configFile = __DIR__ . '/../includes/config.php';
-$config = is_file($configFile) ? require $configFile : [];
-$apiKey = trim((string)($config['openai_api_key'] ?? ''));
+// Keep the AI secret separate from the database config so a missing or invalid
+// AI configuration can never break the public site or the admin database bootstrap.
+$aiConfigFile = __DIR__ . '/../includes/openai.php';
+$apiKey = '';
+if (is_file($aiConfigFile)) {
+    try {
+        $aiConfig = require $aiConfigFile;
+        if (is_array($aiConfig)) {
+            $apiKey = trim((string)($aiConfig['api_key'] ?? ''));
+        }
+    } catch (Throwable $e) {
+        error_log('TruyenDem AI config could not be loaded: ' . $e->getMessage());
+    }
+}
 $notice = '';
 $error = '';
 
@@ -17,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(403); echo json_encode(['error'=>'Phiên làm việc hết hạn. Hãy tải lại trang.'], JSON_UNESCAPED_UNICODE); exit;
     }
     if ($apiKey === '') {
-        http_response_code(503); echo json_encode(['error'=>'Chưa cấu hình OpenAI API key trong includes/config.php.'], JSON_UNESCAPED_UNICODE); exit;
+        http_response_code(503); echo json_encode(['error'=>'Chưa cấu hình OpenAI API key trong includes/openai.php.'], JSON_UNESCAPED_UNICODE); exit;
     }
     $now = time();
     $history = array_values(array_filter((array)($_SESSION['admin_ai_calls'] ?? []), static fn($t) => (int)$t > $now - 3600));
@@ -86,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php include __DIR__.'/_nav.php'; ?>
 <main class="ai-admin-wrap">
 <header class="ai-admin-head"><h1>✦ Trợ lý AI quản trị</h1><p>Công cụ nội bộ hỗ trợ phân tích nội dung, báo cáo và vận hành Truyện Đêm.</p></header>
-<?php if($apiKey===''): ?><div class="ai-admin-alert"><strong>Chưa kết nối AI.</strong> Hãy thêm <code>openai_api_key</code> vào file <code>includes/config.php</code> trên hosting. Không dán khóa vào GitHub hoặc gửi trong khung chat.</div><?php endif; ?>
+<?php if($apiKey===''): ?><div class="ai-admin-alert"><strong>Chưa kết nối AI.</strong> Hãy thêm <code>openai_api_key</code> vào file <code>includes/openai.php</code> trên hosting. Không dán khóa vào GitHub hoặc gửi trong khung chat.</div><?php endif; ?>
 <section class="ai-admin-card"><div class="ai-admin-grid"><div><label for="aiTask">Chức năng</label><select id="aiTask"><option value="review">Phân tích truyện / hỗ trợ kiểm duyệt</option><option value="summary">Tóm tắt nội dung</option><option value="policy">Đánh giá an toàn cộng đồng</option><option value="report">Phân tích báo cáo vi phạm</option><option value="custom">Trợ lý quản trị tổng hợp</option></select></div><div><label>Quyền sử dụng</label><div style="padding:12px;border:1px solid #e4e8ef;border-radius:10px;color:#43506a;background:#f8f9fc">Chỉ tài khoản có vai trò Admin</div></div></div>
 <div style="margin-top:16px"><label for="aiPrompt">Nội dung cần AI hỗ trợ</label><textarea id="aiPrompt" maxlength="12000" placeholder="Dán nội dung truyện, báo cáo hoặc mô tả vấn đề cần phân tích..."></textarea></div>
 <button class="ai-admin-submit" id="aiRun" type="button" <?= $apiKey===''?'disabled':'' ?>>✦ Gửi yêu cầu cho AI</button><span class="ai-admin-status" id="aiStatus">Tối đa 20 lượt mỗi giờ cho mỗi phiên Admin.</span><div class="ai-admin-error" id="aiError"></div><p class="ai-admin-hint">AI chỉ đưa ra gợi ý. Admin phải tự kiểm tra và quyết định; công cụ không tự duyệt, xóa hoặc thay đổi dữ liệu website.</p></section>
