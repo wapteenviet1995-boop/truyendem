@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../includes/db.php';
+if (empty($_SESSION['blog_admin_id'])) { header('Location: login.php'); exit; }
 if (($_SESSION['blog_admin_role'] ?? '') !== 'admin') { http_response_code(403); exit('Chỉ quản trị viên mới được phép thực hiện thao tác này.'); }
 if (empty($_SESSION['blog_admin_id'])) { header('Location: login.php'); exit; }
 $id = (int)($_GET['id'] ?? 0);
