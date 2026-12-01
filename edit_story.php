@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/notifications.php';
+require_once __DIR__ . '/includes/story_versions.php';
 if (empty($_SESSION['member_id'])) { $returnTo='edit_story.php?id='.(int)($_GET['id']??$_POST['story_id']??0); header('Location: login.php?next='.rawurlencode($returnTo)); exit; }
 $memberId=(int)$_SESSION['member_id'];
 $storyId=(int)($_GET['id']??$_POST['story_id']??0);
@@ -48,6 +49,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     elseif($story['story_kind']==='short'&&$story['story_type']!=='audio'&&$short==='')$error='Bạn cần nhập nội dung truyện ngắn.';
     else{
      $pdo->beginTransaction();
+     sv_capture($pdo,$storyId,$memberId,'Trước khi chỉnh sửa thông tin');
      $pdo->prepare("UPDATE stories SET title=?,category=?,description=?,cover_url=?,short_content=?,status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$title,$category,$description,$cover,($story['story_kind']==='short'&&$story['story_type']!=='audio')?$short:null,$storyId,$memberId]);
      $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
      td_notify_admins($pdo,'story_resubmission','Truyện đã được chỉnh sửa và gửi duyệt lại',$title,'review_stories.php');
@@ -71,6 +73,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($audioUrl===''||($source==='link'&&!es_is_http_url($audioUrl))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy chọn file audio hoặc nhập đường dẫn MP3 hợp lệ.');
     $orderQ=$pdo->prepare('SELECT COALESCE(MAX(track_order),0)+1 FROM audio_tracks WHERE story_id=?');$orderQ->execute([$storyId]);$nextOrder=(int)$orderQ->fetchColumn();
     $pdo->beginTransaction();
+    sv_capture($pdo,$storyId,$memberId,'Trước khi thêm audio');
     $pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,0,?,'draft')")->execute([$storyId,$trackTitle,$audioUrl,$source,$nextOrder]);
     $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
     $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
@@ -80,7 +83,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!$audioTableReady)throw new RuntimeException('Thư viện audio chưa được thiết lập.');
     $deleteId=(int)($_POST['audio_track_id']??0);$dq=$pdo->prepare('SELECT id,title FROM audio_tracks WHERE id=? AND story_id=? LIMIT 1');$dq->execute([$deleteId,$storyId]);$deleteTrack=$dq->fetch(PDO::FETCH_ASSOC);
     if(!$deleteTrack)throw new RuntimeException('Không tìm thấy phần audio cần xóa.');
-    $pdo->beginTransaction();$pdo->prepare('DELETE FROM audio_tracks WHERE id=? AND story_id=?')->execute([$deleteId,$storyId]);
+    $pdo->beginTransaction();sv_capture($pdo,$storyId,$memberId,'Trước khi xóa audio');$pdo->prepare('DELETE FROM audio_tracks WHERE id=? AND story_id=?')->execute([$deleteId,$storyId]);
     $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
     $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
     td_notify_admins($pdo,'audio_resubmission','Một phần audio đã được gỡ khỏi truyện',$deleteTrack['title'],'audio.php');
@@ -104,6 +107,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($trackTitle==='')$trackTitle=(string)$story['title'];
     if($audioUrl===''||($source==='link'&&!es_is_http_url($audioUrl))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy tải file audio hoặc nhập đường dẫn MP3 hợp lệ.');
     $pdo->beginTransaction();
+    sv_capture($pdo,$storyId,$memberId,'Trước khi cập nhật audio');
     if($currentTrack){$pdo->prepare("UPDATE audio_tracks SET title=?,audio_url=?,source_type=?,status='draft' WHERE id=? AND story_id=?")->execute([$trackTitle,$audioUrl,$source,$oldTrackId,$storyId]);}
     else{$pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,0,1,'draft')")->execute([$storyId,$trackTitle,$audioUrl,$source]);}
     $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
@@ -119,6 +123,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     else{
      $pdo->beginTransaction();
      $contentChanged=((string)$existingChapter['title']!==$chapterTitle||(string)$existingChapter['content']!==$body);
+     if($contentChanged)sv_capture($pdo,$storyId,$memberId,'Trước khi sửa chương');
      $pdo->prepare("UPDATE chapters SET title=?,content=?,is_locked=?,unlock_price=?,status=IF(?=1 AND status='published','draft',status) WHERE id=? AND story_id=?")->execute([$chapterTitle,$body,$chapterLocked,$chapterPrice,$contentChanged?1:0,$chapterId,$storyId]);
      if($contentChanged){
       $pdo->prepare("UPDATE stories SET status='draft',updated_at=NOW() WHERE id=? AND member_id=?")->execute([$storyId,$memberId]);
@@ -144,7 +149,7 @@ if($story['story_kind']==='serial'){$q=$pdo->prepare('SELECT id,chapter_number,t
 .edit-story-wrap{max-width:980px;margin:25px auto;padding:0 14px 65px}.edit-story-panel{background:#15131d;border:1px solid #393047;border-radius:16px;padding:20px;margin:15px 0}.edit-story-panel h1,.edit-story-panel h2{margin-top:0;color:#f5edff}.edit-story-form label{display:block;margin:13px 0;color:#ddd5e8}.edit-story-form input:not([type=file]),.edit-story-form textarea,.edit-story-form select{display:block;box-sizing:border-box;width:100%;margin-top:7px;padding:12px;border:1px solid #494052;border-radius:10px;background:#0c0b12;color:#fff;font:inherit}.edit-story-form textarea{min-height:260px;line-height:1.8}.edit-story-btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;background:#b18be8;color:#171020;font-weight:800;text-decoration:none;cursor:pointer}.edit-story-muted{color:#aaa2b5}.edit-story-chapter{border:1px solid #3d334b;border-radius:12px;padding:14px;margin:12px 0;background:#100e17}.edit-story-chapter summary{cursor:pointer;color:#decafa;font-weight:700}.edit-story-flash{padding:12px;background:#1c3027;color:#c9f2d8;border-radius:10px}.edit-story-error{padding:12px;background:#3b2029;color:#ffd1da;border-radius:10px}
 @media(max-width:600px){.edit-story-panel{padding:14px}.edit-story-wrap{margin:12px auto}.edit-story-btn{width:100%;box-sizing:border-box;text-align:center}}
 </style></head><body class="story-site"><?php require __DIR__ . '/includes/header.php'; ?>
-<main class="edit-story-wrap member-edit-wrap"><section class="member-edit-hero"><div><span class="member-edit-kicker">KHÔNG GIAN SÁNG TÁC · CHỈNH SỬA</span><h1>Chỉnh sửa tác phẩm</h1><p>Cập nhật thông tin truyện và nội dung chương trong cùng một không gian.</p></div><a class="member-edit-back" href="submit_story.php#my-stories">← Quay lại thư viện bài viết</a></section><nav class="member-edit-nav"><a href="submit_story.php#my-stories">▤ Bài viết của tôi</a><a class="active" href="#story-information">✎ Thông tin truyện</a><?php if(in_array((string)$story['story_type'],['audio','both'],true)):?><a href="#audio-information">♫ Quản lý audio</a><?php endif;?><?php if($story['story_kind']==='serial'):?><a href="#story-chapters">▤ Quản lý chương</a><?php endif;?></nav><section class="edit-story-panel" id="story-information"><div class="member-edit-section-head"><div><span class="member-edit-kicker">THÔNG TIN TÁC PHẨM</span><h2><?=es_h($story['title'])?></h2><p class="edit-story-muted">Chỉ tài khoản đã đăng truyện mới có quyền chỉnh sửa tác phẩm này.</p></div><span class="member-edit-step">01 / THÔNG TIN</span></div><?php if($notice):?><p class="edit-story-flash"><?=es_h($notice)?></p><?php endif;?><?php if($error):?><p class="edit-story-error"><?=es_h($error)?></p><?php endif;?>
+<main class="edit-story-wrap member-edit-wrap"><section class="member-edit-hero"><div><span class="member-edit-kicker">KHÔNG GIAN SÁNG TÁC · CHỈNH SỬA</span><h1>Chỉnh sửa tác phẩm</h1><p>Cập nhật thông tin truyện và nội dung chương trong cùng một không gian.</p></div><a class="member-edit-back" href="submit_story.php#my-stories">← Quay lại thư viện bài viết</a></section><nav class="member-edit-nav"><a href="submit_story.php#my-stories">▤ Bài viết của tôi</a><a class="active" href="#story-information">✎ Thông tin truyện</a><a href="story-history.php?id=<?=$storyId?>">↶ Lịch sử phiên bản</a><?php if(in_array((string)$story['story_type'],['audio','both'],true)):?><a href="#audio-information">♫ Quản lý audio</a><?php endif;?><?php if($story['story_kind']==='serial'):?><a href="#story-chapters">▤ Quản lý chương</a><?php endif;?></nav><section class="edit-story-panel" id="story-information"><div class="member-edit-section-head"><div><span class="member-edit-kicker">THÔNG TIN TÁC PHẨM</span><h2><?=es_h($story['title'])?></h2><p class="edit-story-muted">Chỉ tài khoản đã đăng truyện mới có quyền chỉnh sửa tác phẩm này.</p></div><span class="member-edit-step">01 / THÔNG TIN</span></div><?php if($notice):?><p class="edit-story-flash"><?=es_h($notice)?></p><?php endif;?><?php if($error):?><p class="edit-story-error"><?=es_h($error)?></p><?php endif;?>
 <form class="edit-story-form" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=es_h($csrf)?>"><input type="hidden" name="action" value="update_story"><input type="hidden" name="story_id" value="<?=$storyId?>">
 <label>Tên truyện *<input name="title" maxlength="220" required value="<?=es_h($story['title'])?>"></label>
 <label>Thể loại<input name="category" maxlength="100" value="<?=es_h($story['category'])?>"></label>

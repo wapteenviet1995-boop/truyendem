@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/story_versions.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 function draft_reply(int $status, array $payload): never {
@@ -36,12 +37,14 @@ if(function_exists('iconv')){$converted=@iconv('UTF-8','ASCII//TRANSLIT//IGNORE'
 $slug=strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]+/','-',$slugBase),'-'));
 if($slug==='')$slug='ban-nhap';
 $storyId=(int)($_POST['story_id']??0);
+$wasExistingDraft=$storyId>0;
 try{
  $pdo->beginTransaction();
  if($storyId>0){
   $check=$pdo->prepare("SELECT id FROM stories WHERE id=? AND member_id=? AND status='draft' AND story_kind=? AND story_type=? FOR UPDATE");
   $check->execute([$storyId,$memberId,$storyKind,$storyType]);
   if(!$check->fetchColumn())throw new RuntimeException('Bản nháp không còn thuộc tài khoản của bạn.');
+  sv_capture($pdo,$storyId,$memberId,'Trước khi tự động lưu');
   $pdo->prepare("UPDATE stories SET title=?,description=?,cover_url=IF(?='',cover_url,?),category=?,short_content=?,updated_at=NOW() WHERE id=? AND member_id=? AND status='draft'")
    ->execute([$title!==''?$title:'Bản nháp chưa đặt tên',$description,$cover,$cover,$category,$mode==='short'?$short:null,$storyId,$memberId]);
  }else{
@@ -62,6 +65,7 @@ try{
    else $pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,'link',0,1,'draft')")->execute([$storyId,$audioTitle!==''?$audioTitle:($title!==''?$title:'Audio'),$audioUrl]);
   }catch(Throwable $ignored){/* Audio table may be unavailable on older installations; story text remains saved. */}
  }
+ if(!$wasExistingDraft) sv_capture($pdo,$storyId,$memberId,'Bản nháp đầu tiên');
  $pdo->commit();
  draft_reply(200,['success'=>true,'story_id'=>$storyId,'saved_at'=>date(DATE_ATOM)]);
 }catch(Throwable $e){
