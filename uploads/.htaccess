@@ -1,5 +1,6 @@
 # Thu muc upload chi phuc vu tep media, khong cho thuc thi ma lenh.
-Options -Indexes -ExecCGI
+# Khong dung chi thi Options tai day vi mot so cau hinh shared hosting
+# (InfinityFree) khong cho phep ghi de Options trong .htaccess.
 
 <FilesMatch "(?i)\.(php[0-9]*|phtml|pht|phar|cgi|pl|py|sh|shtml)$">
   Require all denied
