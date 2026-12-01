@@ -355,7 +355,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($task === 'write_short') {
         $story = json_decode($answer, true);
         if (!is_array($story) || empty($story['title']) || empty($story['content'])) {
-            http_response_code(502); echo json_encode(['error'=>'Gemini trả về định dạng truyện chưa hợp lệ. Hãy bấm sáng tác lại.'], JSON_UNESCAPED_UNICODE); exit;
+            http_response_code(502); echo json_encode(['error'=>'AI trả về định dạng truyện chưa hợp lệ. Hãy bấm sáng tác lại.'], JSON_UNESCAPED_UNICODE); exit;
         }
         echo json_encode(['story'=>['title'=>(string)$story['title'],'description'=>(string)($story['description'] ?? ''),'content'=>(string)$story['content']],'remaining'=>19-count($history)], JSON_UNESCAPED_UNICODE); exit;
     }
@@ -401,7 +401,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div><label for="storyStyle">Phong cách</label><select id="storyStyle"><option>Chậm rãi, giàu cảm xúc</option></select></div>
 <div class="wide"><label for="storyIdea">Ý tưởng / bối cảnh (không bắt buộc)</label><textarea id="storyIdea" style="min-height:90px" maxlength="3000" placeholder="Ví dụ: Một người trở về căn nhà cũ của bà ngoại sau nhiều năm..."></textarea></div>
 </div>
-<button class="ai-admin-submit" id="writeStory" type="button" <?= $apiKey===''?'disabled':'' ?>>✦ Sáng tác truyện</button><span class="ai-admin-status" id="writeStatus">Tối đa 20 lượt AI mỗi giờ cho mỗi phiên Admin.</span>
+<button class="ai-admin-submit" id="writeStory" type="button" <?= ($apiKey==='' && $groqApiKey==='')?'disabled':'' ?>>✦ Sáng tác truyện</button><span class="ai-admin-status" id="writeStatus">Tối đa 20 lượt AI mỗi giờ cho mỗi phiên Admin.</span>
 <div class="ai-admin-error" id="writeError"></div>
 <div id="storyEditor" hidden style="margin-top:20px">
 <label for="generatedTitle">Tiêu đề truyện</label><input id="generatedTitle" maxlength="220">
