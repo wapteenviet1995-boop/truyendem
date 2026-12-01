@@ -1,6 +1,17 @@
 <?php
 declare(strict_types=1);
 
+/** Check whether the optional history table has been installed. */
+function sv_table_ready(PDO $pdo): bool {
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try {
+        $q = $pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='story_versions' LIMIT 1");
+        $ready = (bool)$q->fetchColumn();
+    } catch (Throwable $ignored) { $ready = false; }
+    return $ready;
+}
+
 /**
  * Snapshots owned story content before edits. Requires story_versions migration.
  */
@@ -27,6 +38,7 @@ function sv_snapshot(PDO $pdo, int $storyId, int $memberId): array {
 }
 
 function sv_capture(PDO $pdo, int $storyId, int $memberId, string $label='Tự động lưu'): void {
+    if (!sv_table_ready($pdo)) return; // Keep editing/autosave working until the SQL migration is run.
     $snapshot = sv_snapshot($pdo, $storyId, $memberId);
     $json = json_encode($snapshot, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE);
     if ($json === false) throw new RuntimeException('Không thể tạo bản sao nội dung.');
