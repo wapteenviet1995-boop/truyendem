@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/notifications.php';
+require_once __DIR__ . '/includes/story_versions.php';
 if (empty($_SESSION['member_id'])) { header('Location: login.php?next=submit_story.php'); exit; }
 $memberId=(int)$_SESSION['member_id'];
 $postMode=(string)($_GET['post_mode']??$_POST['post_mode']??'hub');
@@ -162,7 +163,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     elseif($title===''||$body==='')$error='Hãy nhập tên và nội dung chương.';
     elseif($chapterLocked&&($chapterPrice<1||$chapterPrice>100000))$error='Giá mở khóa phải từ 1 đến 100.000 Xu.';
     else{
-     $pdo->beginTransaction();$lock=$pdo->prepare('SELECT id FROM stories WHERE id=? AND member_id=? FOR UPDATE');$lock->execute([$storyId,$memberId]);if(!$lock->fetchColumn())throw new RuntimeException('Truyện không còn thuộc tài khoản của bạn.');$q=$pdo->prepare('SELECT COALESCE(MAX(chapter_number),0)+1 FROM chapters WHERE story_id=?');$q->execute([$storyId]);$number=(int)$q->fetchColumn();
+     $pdo->beginTransaction();$lock=$pdo->prepare('SELECT id FROM stories WHERE id=? AND member_id=? FOR UPDATE');$lock->execute([$storyId,$memberId]);if(!$lock->fetchColumn())throw new RuntimeException('Truyện không còn thuộc tài khoản của bạn.');sv_capture($pdo,$storyId,$memberId,'Trước khi thêm chương');$q=$pdo->prepare('SELECT COALESCE(MAX(chapter_number),0)+1 FROM chapters WHERE story_id=?');$q->execute([$storyId]);$number=(int)$q->fetchColumn();
      $pdo->prepare("INSERT INTO chapters(story_id,chapter_number,title,content,is_locked,unlock_price,status) VALUES(?,?,?,?,?,?,'draft')")->execute([$storyId,$number,$title,$body,$chapterLocked,$chapterPrice]);
      td_notify_admins($pdo,'chapter_submission','Có chương mới chờ duyệt',$title,'review_stories.php');
      $pdo->commit();header('Location: submit_story.php?chapter_added=1');exit;
