@@ -16,16 +16,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Phiên đăng nhập đã hết hạn. Hãy tải lại trang và thử lại.';
     } else {
         $ipWait = td_login_limit_check('member-login-ip', 'all', 10, 900);
-        $accountWait = td_login_limit_check('member-login-account', $email, 5, 900);
-        if ($ipWait > 0 || $accountWait > 0) {
+        if ($ipWait > 0) {
             $error = 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng chờ khoảng 15 phút rồi thử lại.';
         } else {
             $stmt = $pdo->prepare('SELECT id,display_name,email,password_hash FROM members WHERE email=? AND is_active=1 LIMIT 1');
             $stmt->execute([$email]);
             $member = $stmt->fetch();
             if ($member && password_verify($password, $member['password_hash'])) {
-                td_login_limit_clear('member-login-ip', 'all');
-                td_login_limit_clear('member-login-account', $email);
                 session_regenerate_id(true);
                 $_SESSION['member_id'] = (int)$member['id'];
                 $_SESSION['member_name'] = $member['display_name'];
@@ -35,8 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
             $ipWait = td_login_limit_fail('member-login-ip', 'all', 10, 900);
-            $accountWait = td_login_limit_fail('member-login-account', $email, 5, 900);
-            $error = ($ipWait > 0 || $accountWait > 0)
+            $error = ($ipWait > 0)
                 ? 'Bạn đã thử sai quá nhiều lần. Tài khoản tạm khóa đăng nhập trong khoảng 15 phút.'
                 : 'Email hoặc mật khẩu không chính xác.';
         }
