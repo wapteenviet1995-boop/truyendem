@@ -2,7 +2,11 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/db.php';
 
-if (!empty($_SESSION['member_id'])) { header('Location: account.php'); exit; }
+$next = (string)($_POST['next'] ?? $_GET['next'] ?? 'account.php');
+if (!preg_match('~^(?:[a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_.-]+(?:\?[a-zA-Z0-9_=&%-]*)?$~', $next)) {
+    $next = 'account.php';
+}
+if (!empty($_SESSION['member_id'])) { header('Location: ' . $next); exit; }
 if (empty($_SESSION['member_csrf'])) $_SESSION['member_csrf'] = bin2hex(random_bytes(32));
 $error = '';
 $email = '';
@@ -23,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['member_name'] = $member['display_name'];
             $_SESSION['member_csrf'] = bin2hex(random_bytes(32));
             $pdo->prepare('UPDATE members SET last_login_at=NOW() WHERE id=?')->execute([$member['id']]);
-            header('Location: account.php');
+            header('Location: ' . $next);
             exit;
         }
         $error = 'Email hoặc mật khẩu không chính xác.';
@@ -40,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php if ($error): ?><p class="member-error" role="alert"><?= e($error) ?></p><?php endif; ?>
 <form method="post" class="member-form">
 <input type="hidden" name="csrf" value="<?= e($_SESSION['member_csrf']) ?>">
+<input type="hidden" name="next" value="<?= e($next) ?>">
 <label>Email<input type="email" name="email" autocomplete="email" value="<?= e($email) ?>" required></label>
 <label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label>
 <button class="member-submit" type="submit">Đăng nhập</button>
