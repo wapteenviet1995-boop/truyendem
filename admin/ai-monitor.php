@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($item['short_content']);
             }
             unset($item);
-            $pendingChapterQ = $pdo->query("SELECT c.id,c.chapter_number,c.title,c.content,s.title AS story_title,s.category,s.story_kind,s.story_type,s.description,m.display_name FROM chapters c JOIN stories s ON s.id=c.story_id LEFT JOIN members m ON m.id=s.member_id WHERE c.status='draft' AND s.member_id IS NOT NULL ORDER BY c.created_at DESC LIMIT 30");
+            $pendingChapterQ = $pdo->query("SELECT c.id,c.chapter_number,c.title,c.content,s.title AS story_title,s.category,s.story_kind,s.story_type,s.description,m.display_name FROM chapters c JOIN stories s ON s.id=c.story_id LEFT JOIN members m ON m.id=s.member_id WHERE c.status='draft' AND s.member_id IS NOT NULL AND s.status='published' ORDER BY c.created_at DESC LIMIT 30");
             foreach ($pendingChapterQ->fetchAll(PDO::FETCH_ASSOC) as $chapterItem) {
                 $items[] = [
                     'id'=>(int)$chapterItem['id'],
