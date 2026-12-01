@@ -77,7 +77,7 @@ if (($_SESSION['blog_admin_role'] ?? 'admin') === 'admin') {
     <div class="admin-nav-caption">KHÔNG GIAN LÀM VIỆC</div>
     <nav class="admin-nav">
       <a class="active" href="index.php"><span class="nav-icon">⌂</span><span>Tổng quan</span></a>
-      <?php if(($_SESSION["blog_admin_role"] ?? "") === "admin"): ?><a href="ai.php"><span class="nav-icon">✦</span><span>Trợ lý AI</span><span class="nav-tag">AI</span></a><?php endif; ?>
+      <?php if(($_SESSION["blog_admin_role"] ?? "") === "admin"): ?><a href="ai.php"><span class="nav-icon">✦</span><span>Trợ lý AI</span><span class="nav-tag">AI</span></a><a href="ai-monitor.php"><span class="nav-icon">◈</span><span>AI giám sát</span><span class="nav-tag">MỚI</span></a><?php endif; ?>
       <?php if(($_SESSION["blog_admin_role"] ?? "admin") === "admin"): ?>
       <div class="admin-nav-caption">QUẢN LÝ NỘI DUNG</div>
       <a href="stories.php?list=short"><span class="nav-icon">▤</span><span>Truyện ngắn</span></a>
@@ -151,7 +151,7 @@ if (($_SESSION['blog_admin_role'] ?? 'admin') === 'admin') {
       <section class="admin-quick-section">
         <div class="admin-section-heading"><div><h2>Truy cập nhanh</h2><p>Các khu vực quản lý thường dùng</p></div></div>
         <div class="admin-quick-grid">
-          <?php if(($_SESSION["blog_admin_role"] ?? "admin") === "admin"): ?><a href="stories.php?list=short" class="admin-quick-card"><span class="quick-icon violet">▤</span><span><strong>Truyện ngắn</strong><small>Quản lý truyện ngắn</small></span><b>→</b></a>
+          <?php if(($_SESSION["blog_admin_role"] ?? "admin") === "admin"): ?><a href="ai-monitor.php" class="admin-quick-card"><span class="quick-icon violet">◈</span><span><strong>AI giám sát</strong><small>Phát hiện gian lận, kiểm duyệt truyện và phân tích thành viên</small></span><b>→</b></a><a href="stories.php?list=short" class="admin-quick-card"><span class="quick-icon violet">▤</span><span><strong>Truyện ngắn</strong><small>Quản lý truyện ngắn</small></span><b>→</b></a>
           <a href="stories.php?list=serial" class="admin-quick-card"><span class="quick-icon blue">▥</span><span><strong>Truyện nhiều chương</strong><small>Quản lý tập và chương</small></span><b>→</b></a>
           <a href="audio.php" class="admin-quick-card"><span class="quick-icon rose">♫</span><span><strong>Truyện audio</strong><small>Quản lý MP3 và danh sách nghe</small></span><b>→</b></a>
           <?php endif; ?><a href="reports.php" class="admin-quick-card"><span class="quick-icon rose">⚑</span><span><strong>Báo cáo vi phạm</strong><small>Tiếp nhận và xử lý báo cáo</small></span><b>→</b></a>
