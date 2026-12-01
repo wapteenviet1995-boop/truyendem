@@ -84,15 +84,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'write_short' => 'Sáng tác một truyện ngắn kinh dị bằng tiếng Việt, khoảng 1.500 từ. Phong cách chậm rãi, giàu cảm xúc, không khí ám ảnh tăng dần; nhân vật có chiều sâu, tình tiết logic, có mở đầu, diễn biến, cao trào và kết thúc trọn vẹn. Tránh máu me rẻ tiền, sáo ngữ và lặp ý. Chỉ trả về JSON hợp lệ gồm ba trường title, description, content. content là toàn bộ truyện, không rút gọn và không thêm markdown code fence.'
     ];
     $input = "Bạn là trợ lý AI nội bộ cho quản trị viên website Truyện Đêm. Trả lời bằng tiếng Việt. AI chỉ đưa ra nội dung/gợi ý; Admin tự kiểm tra và quyết định. Không tự thực hiện thao tác website.\n\nNhiệm vụ: ".$taskLabels[$task]."\n\nYêu cầu/ý tưởng của Admin:\n".$prompt;
-    $generationConfig = ['temperature'=>$task === 'write_short' ? 0.9 : 0.4, 'maxOutputTokens'=>$task === 'write_short' ? 7000 : 4096];
-    if ($task === 'write_short') $generationConfig['responseMimeType'] = 'application/json';
-    $payload = json_encode(['contents'=>[['role'=>'user','parts'=>[['text'=>$input]]]],'generationConfig'=>$generationConfig], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // Gemini 3.8 uses the Interactions REST API (not the legacy generateContent endpoint).
+    $payloadData = [
+        'model' => 'gemini-3.8-flash',
+        'input' => $input,
+        'generation_config' => [
+            'temperature' => $task === 'write_short' ? 0.9 : 0.4,
+            'max_output_tokens' => $task === 'write_short' ? 12000 : 4096,
+            'thinking_level' => 'low'
+        ]
+    ];
+    if ($task === 'write_short') {
+        $payloadData['response_format'] = [
+            'type' => 'text',
+            'mime_type' => 'application/json',
+            'schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string'],
+                    'description' => ['type' => 'string'],
+                    'content' => ['type' => 'string']
+                ],
+                'required' => ['title', 'description', 'content']
+            ]
+        ];
+    }
+    $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (!function_exists('curl_init')) {
         http_response_code(500); echo json_encode(['error'=>'Hosting chưa bật PHP cURL nên chưa thể kết nối Gemini.'], JSON_UNESCAPED_UNICODE); exit;
     }
-    $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . rawurlencode($apiKey);
+    $endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
     $ch = curl_init($endpoint);
-    curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>120,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>$payload]);
+    curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>180,CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],CURLOPT_POSTFIELDS=>$payload]);
     $raw = curl_exec($ch);
     $curlError = curl_error($ch);
     $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -106,7 +129,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(502); echo json_encode(['error'=>$apiMessage !== '' ? 'Gemini báo lỗi: '.$apiMessage : 'Gemini trả về lỗi HTTP '.$httpCode.'.'], JSON_UNESCAPED_UNICODE); exit;
     }
     $answer = '';
-    foreach (($data['candidates'][0]['content']['parts'] ?? []) as $part) $answer .= (string)($part['text'] ?? '');
+    foreach (($data['steps'] ?? []) as $step) {
+        if (($step['type'] ?? '') !== 'model_output') continue;
+        foreach (($step['content'] ?? []) as $part) {
+            if (($part['type'] ?? '') === 'text') $answer .= (string)($part['text'] ?? '');
+        }
+    }
+    if ($answer === '' && isset($data['output_text'])) $answer = (string)$data['output_text'];
+    if (($data['status'] ?? 'completed') !== 'completed') {
+        http_response_code(502); echo json_encode(['error'=>'Gemini chưa hoàn tất yêu cầu (trạng thái: '.(string)($data['status'] ?? 'không rõ').'). Hãy thử lại.'], JSON_UNESCAPED_UNICODE); exit;
+    }
     if ($answer === '') {
         http_response_code(502); echo json_encode(['error'=>'Gemini không trả về nội dung văn bản. Có thể yêu cầu bị chặn hoặc vượt giới hạn.'], JSON_UNESCAPED_UNICODE); exit;
     }
