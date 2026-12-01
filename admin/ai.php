@@ -114,18 +114,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(500); echo json_encode(['error'=>'Hosting chưa bật PHP cURL nên chưa thể kết nối Gemini.'], JSON_UNESCAPED_UNICODE); exit;
     }
     $endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-    $ch = curl_init($endpoint);
-    curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>180,CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],CURLOPT_POSTFIELDS=>$payload]);
-    $raw = curl_exec($ch);
-    $curlError = curl_error($ch);
-    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    $raw = false;
+    $curlError = '';
+    $httpCode = 0;
+    $data = [];
+    // Google may return HTTP 503 during temporary model overload. Retry once with a short backoff.
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $ch = curl_init($endpoint);
+        curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>85,CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],CURLOPT_POSTFIELDS=>$payload]);
+        $raw = curl_exec($ch);
+        $curlError = curl_error($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        $data = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+        if ($httpCode !== 503 || $attempt === 1) break;
+        sleep(3);
+    }
     if ($raw === false || $curlError !== '') {
         http_response_code(502); echo json_encode(['error'=>'Không kết nối được Gemini. Hãy thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
     }
-    $data = json_decode($raw, true);
     if ($httpCode < 200 || $httpCode >= 300) {
         $apiMessage = (string)($data['error']['message'] ?? '');
+        if ($httpCode === 503) $apiMessage = 'Gemini đang quá tải tạm thời sau 2 lần thử. Vui lòng đợi 1–2 phút rồi thử lại.';
         http_response_code(502); echo json_encode(['error'=>$apiMessage !== '' ? 'Gemini báo lỗi: '.$apiMessage : 'Gemini trả về lỗi HTTP '.$httpCode.'.'], JSON_UNESCAPED_UNICODE); exit;
     }
     $answer = '';
