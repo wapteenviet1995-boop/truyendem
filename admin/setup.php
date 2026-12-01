@@ -1,21 +1,30 @@
 <?php
 require __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/login-rate-limit.php';
 $config = require __DIR__ . '/../includes/config.php';
 $count = (int)$pdo->query("SELECT COUNT(*) FROM blog_admins")->fetchColumn();
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $count === 0) {
-    $key = (string)($_POST['setup_key'] ?? '');
-    $username = trim((string)($_POST['username'] ?? ''));
-    $password = (string)($_POST['password'] ?? '');
-    if (!hash_equals((string)$config['setup_key'], $key)) {
-        $message = 'Mã thiết lập không đúng.';
-    } elseif (!preg_match('/^[a-zA-Z0-9_]{3,40}$/', $username) || strlen($password) < 10) {
-        $message = 'Tên đăng nhập 3-40 ký tự (chữ/số/_), mật khẩu tối thiểu 10 ký tự.';
+    $wait = td_login_limit_check('admin-setup-ip', 'setup', 5, 3600);
+    if ($wait > 0) {
+        http_response_code(429);
+        $message = 'Đã vượt số lần thử mã thiết lập. Vui lòng thử lại sau khoảng một giờ.';
     } else {
-        $q = $pdo->prepare('INSERT INTO blog_admins(username,password_hash) VALUES(?,?)');
-        $q->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
-        $message = 'Đã tạo tài khoản quản trị. Hãy xóa file admin/setup.php khỏi hosting ngay.';
-        $count = 1;
+        $key = (string)($_POST['setup_key'] ?? '');
+        $username = trim((string)($_POST['username'] ?? ''));
+        $password = (string)($_POST['password'] ?? '');
+        if (!hash_equals((string)$config['setup_key'], $key)) {
+            td_login_limit_fail('admin-setup-ip', 'setup', 5, 3600);
+            $message = 'Mã thiết lập không đúng.';
+        } elseif (!preg_match('/^[a-zA-Z0-9_]{3,40}$/', $username) || strlen($password) < 10) {
+            $message = 'Tên đăng nhập 3-40 ký tự (chữ/số/_), mật khẩu tối thiểu 10 ký tự.';
+        } else {
+            $q = $pdo->prepare('INSERT INTO blog_admins(username,password_hash) VALUES(?,?)');
+            $q->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
+            td_login_limit_clear('admin-setup-ip', 'setup');
+            $message = 'Đã tạo tài khoản quản trị. Hãy xóa file admin/setup.php khỏi hosting ngay.';
+            $count = 1;
+        }
     }
 }
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thiết lập quản trị blog</title><link rel="stylesheet" href="../css/style.css"><link rel="stylesheet" href="../css/admin-white.css?v=20261114-white1">
