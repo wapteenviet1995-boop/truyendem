@@ -28,9 +28,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $f=$_FILES['audio_file'];
      if(($f['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Tải file thất bại. Kiểm tra giới hạn upload của hosting.');
      if((int)$f['size']>25*1024*1024)throw new RuntimeException('File vượt quá 25 MB. Hãy dùng link MP3 hoặc nén file.');
-     $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
+     if(!is_uploaded_file((string)($f['tmp_name']??'')))throw new RuntimeException('Tệp audio tải lên không hợp lệ.');
+     $mime=(new finfo(FILEINFO_MIME_TYPE))->file((string)$f['tmp_name']);
      $allowed=['audio/mpeg'=>'mp3','audio/mp3'=>'mp3','audio/mp4'=>'m4a','audio/x-m4a'=>'m4a','audio/aac'=>'aac','audio/ogg'=>'ogg','application/ogg'=>'ogg','audio/wav'=>'wav','audio/x-wav'=>'wav','audio/vnd.wave'=>'wav'];
-     if(!isset($allowed[$mime]))throw new RuntimeException('Chỉ nhận MP3, M4A, AAC, OGG hoặc WAV.');
+     if(!isset($allowed[$mime]))throw new RuntimeException('Chỉ nhận MP3, M4A, AAC, OGG hoặc WAV hợp lệ.');
      $dir=__DIR__.'/../uploads/audio';if(!is_dir($dir)&&!mkdir($dir,0755,true)&&!is_dir($dir))throw new RuntimeException('Không tạo được thư mục uploads/audio.');
      $name=bin2hex(random_bytes(18)).'.'.$allowed[$mime];if(!move_uploaded_file($f['tmp_name'],$dir.'/'.$name))throw new RuntimeException('Không lưu được file audio lên hosting.');
      $url='/uploads/audio/'.$name;$source='upload';
