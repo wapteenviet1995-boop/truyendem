@@ -13,6 +13,7 @@ if (empty($_SESSION['csrf'])) {
 $csrf = $_SESSION['csrf'];
 $error = '';
 
+function admin_story_is_http_url(string $url): bool { $parts=parse_url($url); return filter_var($url,FILTER_VALIDATE_URL)!==false && isset($parts['scheme']) && in_array(strtolower((string)$parts['scheme']),['http','https'],true) && !empty($parts['host']); }
 function story_slug(string $value): string {
     $map = [
         'à'=>'a','á'=>'a','ạ'=>'a','ả'=>'a','ã'=>'a','â'=>'a','ầ'=>'a','ấ'=>'a','ậ'=>'a','ẩ'=>'a','ẫ'=>'a','ă'=>'a','ằ'=>'a','ắ'=>'a','ặ'=>'a','ẳ'=>'a','ẵ'=>'a',
@@ -86,7 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $shortContent = trim((string)($_POST['short_content'] ?? ''));
 
-                if ($title === '' || $slug === '') {
+                if ($cover !== '' && !preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~', $cover) && !admin_story_is_http_url($cover)) {
+                    $error = 'Đường dẫn ảnh bìa chỉ được dùng HTTP hoặc HTTPS hợp lệ.';
+                } elseif ($title === '' || $slug === '') {
                     $error = 'Vui lòng nhập tên truyện hợp lệ.';
                 } elseif ($category === '') {
                     $error = 'Vui lòng chọn hoặc nhập thể loại truyện, ví dụ: Kinh dị, Tình cảm, Bí ẩn.';

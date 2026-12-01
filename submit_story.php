@@ -8,6 +8,7 @@ $postMode=(string)($_GET['post_mode']??$_POST['post_mode']??'hub');
 if(!in_array($postMode,['hub','short','audio','serial'],true))$postMode='hub';
 if(empty($_SESSION['member_csrf']))$_SESSION['member_csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['member_csrf'];$error='';$notice='';
+function ss_is_http_url(string $url): bool { $parts=parse_url($url); return filter_var($url,FILTER_VALIDATE_URL)!==false && isset($parts['scheme']) && in_array(strtolower((string)$parts['scheme']),['http','https'],true) && !empty($parts['host']); }
 function ss_slug(string $value):string{
  // Chuyen chu Tieng Viet co dau ve ASCII truoc khi loc ky tu.
  $map=[
@@ -78,7 +79,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($uploadError!=='')$error=$uploadError;
     elseif($title===''||mb_strlen($title)>220)$error='Tên truyện không được để trống và tối đa 220 ký tự.';
     elseif($cover!==''&&!filter_var($cover,FILTER_VALIDATE_URL)&&!preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~',$cover))$error='Link ảnh bìa không hợp lệ.';
-    elseif(in_array($storyType,['audio','both'],true) && $audioFileUrl==='' && ($audioUrl==='' || !filter_var($audioUrl,FILTER_VALIDATE_URL)))$error='Nội dung audio cần tải file hoặc nhập link MP3 hợp lệ.';
+    elseif(in_array($storyType,['audio','both'],true) && $audioFileUrl==='' && ($audioUrl==='' || !ss_is_http_url($audioUrl)))$error='Nội dung audio cần tải file hoặc nhập link MP3 hợp lệ.';
     elseif(in_array($storyType,['audio','both'],true) && $audioUrl!=='' && !filter_var($audioUrl,FILTER_VALIDATE_URL))$error='Link audio không hợp lệ.';
     elseif($storyType!=='audio' && $kind==='short'&&$short==='')$error='Bạn cần nhập nội dung truyện ngắn.';
     elseif($storyType!=='audio' && $kind==='serial'&&($chapterTitle===''||$chapterBody===''))$error='Truyện nhiều chương cần có tên và nội dung chương đầu tiên.';

@@ -9,6 +9,7 @@ if($storyId<1){http_response_code(404);exit('Không tìm thấy truyện.');}
 if(empty($_SESSION['member_csrf']))$_SESSION['member_csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['member_csrf'];$error='';$notice='';
 function es_h($v):string{return htmlspecialchars((string)($v??''),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+function es_is_http_url(string $url): bool { $parts=parse_url($url); return filter_var($url,FILTER_VALIDATE_URL)!==false && isset($parts['scheme']) && in_array(strtolower((string)$parts['scheme']),['http','https'],true) && !empty($parts['host']); }
 function es_upload_cover(string $current):array{
  if(!isset($_FILES['cover_file'])||(int)($_FILES['cover_file']['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_NO_FILE)return [$current,''];
  $file=$_FILES['cover_file'];
@@ -67,7 +68,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $audioUrl='/uploads/audio/'.$fileName;$source='upload';
     }elseif($audioUrl!==''){$source='link';}
     if($trackTitle==='')$trackTitle=(string)$story['title'].' · Phần '.(count($audioTracks)+1);
-    if($audioUrl===''||($source==='link'&&!filter_var($audioUrl,FILTER_VALIDATE_URL))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy chọn file audio hoặc nhập đường dẫn MP3 hợp lệ.');
+    if($audioUrl===''||($source==='link'&&!es_is_http_url($audioUrl))||($source==='upload'&&!preg_match('~^/uploads/audio/[a-zA-Z0-9._-]+$~',$audioUrl)))throw new RuntimeException('Hãy chọn file audio hoặc nhập đường dẫn MP3 hợp lệ.');
     $orderQ=$pdo->prepare('SELECT COALESCE(MAX(track_order),0)+1 FROM audio_tracks WHERE story_id=?');$orderQ->execute([$storyId]);$nextOrder=(int)$orderQ->fetchColumn();
     $pdo->beginTransaction();
     $pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,0,?,'draft')")->execute([$storyId,$trackTitle,$audioUrl,$source,$nextOrder]);
