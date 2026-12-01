@@ -33,7 +33,7 @@ try{$q=$pdo->prepare('SELECT COUNT(*) FROM member_messages WHERE recipient_id=? 
 $signId=(int)($member['zodiac_sign']??0);$avatarCropFrame=td_avatar_frame_data($pdo,$currentId);
 ?>
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hồ sơ của tôi | Truyện Đêm</title><link rel="stylesheet" href="css/style.css?v=20261111-account1"><link rel="stylesheet" href="css/account.css?v=20261126-profile-settings1"><link rel="stylesheet" href="/css/truyenhub-theme.css?v=20261113-1"><link rel="stylesheet" href="/css/site-matte-black.css?v=20261122-footer-account-fix1">
-<link rel="stylesheet" href="/css/avatar-frames.css?v=20261125-fix1">
+<link rel="stylesheet" href="/css/avatar-frames.css?v=20261201-global-render-fix2">
 </head>
 <body class="blog-page social-page account-page">
 <?php require __DIR__ . '/includes/header.php'; ?>
