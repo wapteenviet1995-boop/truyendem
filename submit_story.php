@@ -80,7 +80,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     elseif($title===''||mb_strlen($title)>220)$error='Tên truyện không được để trống và tối đa 220 ký tự.';
     elseif($cover!==''&&!ss_is_http_url($cover)&&!preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~',$cover))$error='Link ảnh bìa không hợp lệ.';
     elseif(in_array($storyType,['audio','both'],true) && $audioFileUrl==='' && ($audioUrl==='' || !ss_is_http_url($audioUrl)))$error='Nội dung audio cần tải file hoặc nhập link MP3 hợp lệ.';
-    elseif(in_array($storyType,['audio','both'],true) && $audioUrl!=='' && !filter_var($audioUrl,FILTER_VALIDATE_URL))$error='Link audio không hợp lệ.';
+    elseif(in_array($storyType,['audio','both'],true) && $audioUrl!=='' && !ss_is_http_url($audioUrl))$error='Link audio không hợp lệ.';
     elseif($storyType!=='audio' && $kind==='short'&&$short==='')$error='Bạn cần nhập nội dung truyện ngắn.';
     elseif($storyType!=='audio' && $kind==='serial'&&($chapterTitle===''||$chapterBody===''))$error='Truyện nhiều chương cần có tên và nội dung chương đầu tiên.';
     elseif($postMode==='serial'&&!empty($_POST['chapter_locked'])&&((int)($_POST['chapter_price']??0)<1||(int)($_POST['chapter_price']??0)>100000))$error='Giá mở khóa phải từ 1 đến 100.000 Xu.';
