@@ -20,6 +20,7 @@ function td_login_limit_update(string $scope, string $identity, int $maxAttempts
         return 0;
     }
 
+    @chmod($path, 0600);
     $remaining = 0;
     if (@flock($handle, LOCK_EX)) {
         rewind($handle);
@@ -60,7 +61,6 @@ function td_login_limit_fail(string $scope, string $identity, int $maxAttempts =
 }
 
 function td_login_limit_clear(string $scope, string $identity): void {
-    td_login_limit_update($scope, $identity, 5, 900, false);
     $path = td_login_limit_path($scope, $identity);
     $handle = @fopen($path, 'c+');
     if ($handle) {
