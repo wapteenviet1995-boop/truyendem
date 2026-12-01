@@ -15,3 +15,35 @@
 @media(max-width:520px){.avatar-crop-stage{width:min(100%,280px)}.avatar-crop-actions{display:grid;grid-template-columns:1fr}.avatar-crop-actions .account-button{width:100%;text-align:center}}
 
 .account-details{display:grid;gap:12px;margin:0 0 18px}.account-details>div{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}.account-details dt{font-size:.8rem;color:var(--mute);margin-bottom:3px}.account-details dd{margin:0;color:var(--ink);overflow-wrap:anywhere}.account-about .account-button{display:inline-flex;text-decoration:none;align-items:center}
+
+
+/* 2026-12: unified account/profile layout */
+.account-main{width:min(100% - 28px,980px);box-sizing:border-box;padding:24px 0 64px}
+.account-hero{position:relative;overflow:hidden;padding:30px 22px 25px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.account-hero h1{font-size:clamp(1.45rem,4vw,2rem);line-height:1.2}
+.account-hero>p:last-child{margin:15px 0 0}
+.account-stats{gap:10px}
+.account-stats>div{min-width:0;box-shadow:0 5px 16px rgba(0,0,0,.045)}
+.account-notices{gap:8px;margin:12px 0 16px}
+.account-notices a,.account-links a{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;box-sizing:border-box}
+.account-about{margin-top:0;box-shadow:0 7px 22px rgba(0,0,0,.05)}
+.account-details>div{min-width:0}
+.account-grid{align-items:start}
+.account-card{box-shadow:0 7px 22px rgba(0,0,0,.05)}
+.account-links{padding:14px;margin:16px 0;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surf) 75%,transparent)}
+.account-logout{padding:4px 0 10px}
+.account-button{transition:filter .18s,transform .18s}
+.account-button:hover{filter:brightness(1.06);transform:translateY(-1px)}
+@media(max-width:650px){
+ .account-main{width:calc(100% - 22px);padding:14px 0 48px}
+ .account-hero{padding:23px 15px 20px;border-radius:17px}
+ .account-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .account-stats>div{padding:12px 6px}
+ .account-stats strong{font-size:1.3rem}
+ .account-notices{display:grid;grid-template-columns:1fr 1fr}
+ .account-notices a{padding:9px 8px;text-align:center;font-size:.78rem}
+ .account-card{padding:15px;border-radius:14px}
+ .account-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+ .account-links a{border-radius:10px;padding:10px 7px;font-size:.8rem;text-align:center}
+ .account-about{padding:16px}
+}
