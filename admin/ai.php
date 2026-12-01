@@ -259,9 +259,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['role'=>'system','content'=>'Bạn là trợ lý AI nội bộ của website Truyện Đêm. Trả lời bằng tiếng Việt, bám sát yêu cầu, không bịa dữ kiện. Với yêu cầu sáng tác, chỉ trả về JSON hợp lệ có title, description, content; nội dung truyện phải chia đoạn rõ ràng bằng xuống dòng kép.'],
                 ['role'=>'user','content'=>$input]
             ],
-            'temperature' => 0.9,
-            'max_completion_tokens' => 10000,
-            'response_format' => ['type'=>'json_object']
+            'temperature' => 0.7,
+            'max_completion_tokens' => 12000
         ];
         $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
         curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>100,CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$groqApiKey],CURLOPT_POSTFIELDS=>json_encode($groqPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
@@ -353,9 +352,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $_SESSION['admin_ai_calls'] = array_merge($history, [$now]);
     if ($task === 'write_short') {
-        $story = json_decode($answer, true);
+        // Normalize optional markdown wrappers before parsing model output.
+        $storyText = trim($answer);
+        $fence = chr(96).chr(96).chr(96);
+        if (strpos($storyText, $fence) === 0) {
+            $storyText = preg_replace('/^'.preg_quote($fence, '/').'(?:json)?\s*/i', '', $storyText);
+            $storyText = preg_replace('/\s*'.preg_quote($fence, '/').'$/', '', $storyText);
+        }
+        $story = json_decode($storyText, true);
+        if (!is_array($story) && $provider === 'groq') {
+            $jsonStart = strpos($storyText, '{');
+            $jsonEnd = strrpos($storyText, '}');
+            if ($jsonStart !== false && $jsonEnd !== false && $jsonEnd > $jsonStart) {
+                $story = json_decode(substr($storyText, $jsonStart, $jsonEnd - $jsonStart + 1), true);
+            }
+        }
         if (!is_array($story) || empty($story['title']) || empty($story['content'])) {
-            http_response_code(502); echo json_encode(['error'=>'AI trả về định dạng truyện chưa hợp lệ. Hãy bấm sáng tác lại.'], JSON_UNESCAPED_UNICODE); exit;
+            error_log('TruyenDem AI story JSON parse failed: '.json_last_error_msg().' | response_prefix='.substr($answer,0,500));
+            http_response_code(502); echo json_encode(['error'=>'Groq đã trả lời nhưng định dạng truyện chưa đúng. Hãy thử lại; nếu tiếp tục lỗi, đổi sang Gemini.'], JSON_UNESCAPED_UNICODE); exit;
         }
         echo json_encode(['story'=>['title'=>(string)$story['title'],'description'=>(string)($story['description'] ?? ''),'content'=>(string)$story['content']],'remaining'=>19-count($history)], JSON_UNESCAPED_UNICODE); exit;
     }
