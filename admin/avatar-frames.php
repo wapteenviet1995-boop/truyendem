@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../includes/db.php';
+if (($_SESSION['blog_admin_role'] ?? '') !== 'admin') { http_response_code(403); exit('Chỉ quản trị viên mới được phép thực hiện thao tác này.'); }
 if (empty($_SESSION['blog_admin_id'])) { header('Location: login.php'); exit; }
 if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32));
 $csrf=(string)$_SESSION['csrf'];$error='';$notice='';
