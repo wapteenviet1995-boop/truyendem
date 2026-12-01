@@ -55,24 +55,30 @@ function sv_restore(PDO $pdo, int $versionId, int $storyId, int $memberId): void
     $pdo->prepare("UPDATE stories SET title=?,category=?,description=?,cover_url=?,short_content=?,status='draft',updated_at=NOW() WHERE id=? AND member_id=?")
         ->execute([(string)$s['title'],(string)$s['category'],(string)$s['description'],(string)($s['cover_url']??''),$s['short_content']??null,$storyId,$memberId]);
 
-    $pdo->prepare('DELETE FROM chapters WHERE story_id=?')->execute([$storyId]);
-    $insert = $pdo->prepare("INSERT INTO chapters(story_id,chapter_number,title,content,is_locked,unlock_price,status) VALUES(?,?,?,?,?,?, 'draft')");
+    // Keep existing chapter IDs so related unlock/history records are not orphaned.
+    $findChapter = $pdo->prepare('SELECT id FROM chapters WHERE story_id=? AND chapter_number=? ORDER BY id LIMIT 1');
+    $updateChapter = $pdo->prepare("UPDATE chapters SET title=?,content=?,is_locked=?,unlock_price=?,status='draft' WHERE id=? AND story_id=?");
+    $insertChapter = $pdo->prepare("INSERT INTO chapters(story_id,chapter_number,title,content,is_locked,unlock_price,status) VALUES(?,?,?,?,?,?,'draft')");
+    $restoredNumbers = [];
     foreach ($data['chapters'] as $chapter) {
         if (!is_array($chapter)) continue;
-        $insert->execute([$storyId,(int)$chapter['chapter_number'],(string)$chapter['title'],(string)$chapter['content'],(int)$chapter['is_locked'],(int)$chapter['unlock_price']]);
-    }
-
-    if (isset($data['audio_tracks']) && is_array($data['audio_tracks'])) {
-        try {
-            $pdo->prepare('DELETE FROM audio_tracks WHERE story_id=?')->execute([$storyId]);
-            $trackInsert = $pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,NULL,?,?,?,?,?,'draft')");
-            foreach ($data['audio_tracks'] as $track) {
-                if (!is_array($track)) continue;
-                $trackInsert->execute([$storyId,(string)$track['title'],(string)$track['audio_url'],(string)$track['source_type'],(int)$track['duration_seconds'],(int)$track['track_order']]);
-            }
-        } catch (Throwable $ignored) {
-            // Text restoration remains available if the audio table is not installed.
+        $number = (int)$chapter['chapter_number'];
+        $restoredNumbers[] = $number;
+        $findChapter->execute([$storyId,$number]);
+        $existingId = (int)$findChapter->fetchColumn();
+        if ($existingId > 0) {
+            $updateChapter->execute([(string)$chapter['title'],(string)$chapter['content'],(int)$chapter['is_locked'],(int)$chapter['unlock_price'],$existingId,$storyId]);
+        } else {
+            $insertChapter->execute([$storyId,$number,(string)$chapter['title'],(string)$chapter['content'],(int)$chapter['is_locked'],(int)$chapter['unlock_price']]);
         }
     }
+    // Chapters created after the selected version are kept for safety but remain unpublished.
+    if ($restoredNumbers) {
+        $placeholders = implode(',', array_fill(0,count($restoredNumbers),'?'));
+        $pdo->prepare("UPDATE chapters SET status='draft' WHERE story_id=? AND chapter_number NOT IN ($placeholders)")->execute(array_merge([$storyId],$restoredNumbers));
+    } else {
+        $pdo->prepare("UPDATE chapters SET status='draft' WHERE story_id=?")->execute([$storyId]);
+    }
+    // Audio file URLs and uploaded files are intentionally left untouched by text restoration.
     $pdo->prepare("DELETE FROM story_moderation_reviews WHERE target_type='story' AND target_id=?")->execute([$storyId]);
 }
