@@ -19,6 +19,19 @@ if (is_file($geminiConfigFile)) {
     }
 }
 
+
+// Groq key is stored separately on the hosting server; never commit groq.php.
+$groqConfigFile = __DIR__ . '/../includes/groq.php';
+$groqApiKey = '';
+if (is_file($groqConfigFile)) {
+    try {
+        $groqConfig = require $groqConfigFile;
+        if (is_array($groqConfig)) $groqApiKey = trim((string)($groqConfig['api_key'] ?? ''));
+    } catch (Throwable $e) {
+        error_log('TruyenDem Groq config could not be loaded: ' . $e->getMessage());
+    }
+}
+
 function ai_story_slug(string $value): string {
     $value = trim(mb_strtolower($value, 'UTF-8'));
     $map = ['à'=>'a','á'=>'a','ạ'=>'a','ả'=>'a','ã'=>'a','â'=>'a','ầ'=>'a','ấ'=>'a','ậ'=>'a','ẩ'=>'a','ẫ'=>'a','ă'=>'a','ằ'=>'a','ắ'=>'a','ặ'=>'a','ẳ'=>'a','ẵ'=>'a','è'=>'e','é'=>'e','ẹ'=>'e','ẻ'=>'e','ẽ'=>'e','ê'=>'e','ề'=>'e','ế'=>'e','ệ'=>'e','ể'=>'e','ễ'=>'e','ì'=>'i','í'=>'i','ị'=>'i','ỉ'=>'i','ĩ'=>'i','ò'=>'o','ó'=>'o','ọ'=>'o','ỏ'=>'o','õ'=>'o','ô'=>'o','ồ'=>'o','ố'=>'o','ộ'=>'o','ổ'=>'o','ỗ'=>'o','ơ'=>'o','ờ'=>'o','ớ'=>'o','ợ'=>'o','ở'=>'o','ỡ'=>'o','ù'=>'u','ú'=>'u','ụ'=>'u','ủ'=>'u','ũ'=>'u','ư'=>'u','ừ'=>'u','ứ'=>'u','ự'=>'u','ử'=>'u','ữ'=>'u','ỳ'=>'y','ý'=>'y','ỵ'=>'y','ỷ'=>'y','ỹ'=>'y','đ'=>'d'];
@@ -165,7 +178,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($apiKey === '') {
+    $task = trim((string)($_POST['task'] ?? 'review'));
+    $prompt = trim((string)($_POST['prompt'] ?? ''));
+    $provider = strtolower(trim((string)($_POST['provider'] ?? 'gemini')));
+    if ($task !== 'write_short') $provider = 'gemini';
+    if (!in_array($provider, ['gemini','groq'], true)) $provider = 'gemini';
+    if ($provider === 'groq' && $groqApiKey === '') {
+        http_response_code(503); echo json_encode(['error'=>'Chưa cấu hình Groq API key. Hãy tạo includes/groq.php trên hosting theo mẫu includes/groq.example.php.'], JSON_UNESCAPED_UNICODE); exit;
+    }
+    if ($provider === 'gemini' && $apiKey === '') {
         http_response_code(503); echo json_encode(['error'=>'Chưa cấu hình Gemini API key trong includes/gemini.php.'], JSON_UNESCAPED_UNICODE); exit;
     }
     $now = time();
@@ -173,8 +194,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (count($history) >= 20) {
         http_response_code(429); echo json_encode(['error'=>'Bạn đã đạt giới hạn 20 lượt AI mỗi giờ. Vui lòng thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
     }
-    $task = trim((string)($_POST['task'] ?? 'review'));
-    $prompt = trim((string)($_POST['prompt'] ?? ''));
     if ($action === 'report_analyze') {
         $reportId = (int)($_POST['report_id'] ?? 0);
         if ($reportId < 1) {
@@ -231,83 +250,106 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'write_short' => 'Sáng tác một truyện ngắn kinh dị bằng tiếng Việt, khoảng 1.500 từ. Phong cách chậm rãi, giàu cảm xúc, không khí ám ảnh tăng dần; nhân vật có chiều sâu, tình tiết logic, có mở đầu, diễn biến, cao trào và kết thúc trọn vẹn. Trình bày thật dễ đọc: chia nội dung thành các đoạn văn ngắn khoảng 3–5 câu; bắt buộc chèn ký tự xuống dòng kép (\\n\\n) giữa các đoạn; lời thoại của nhân vật nên tách thành dòng hoặc đoạn riêng; cách đoạn khi chuyển cảnh, thời gian hoặc cảm xúc. Tuyệt đối không viết toàn bộ truyện thành một đoạn văn dài. Tránh máu me rẻ tiền, sáo ngữ và lặp ý. Chỉ trả về JSON hợp lệ gồm ba trường title, description, content. Trong chuỗi content, giữ nguyên các ký tự xuống dòng giữa đoạn. Không rút gọn và không thêm markdown code fence.'
     ];
     $input = "Bạn là trợ lý AI nội bộ cho quản trị viên website Truyện Đêm. Trả lời bằng tiếng Việt, bám sát dữ liệu đầu vào, không lan man. Nếu dữ liệu không đủ thì nói rõ không đủ, không được tự suy diễn hoặc bịa thông tin. AI chỉ đưa ra nội dung/gợi ý; Admin tự kiểm tra và quyết định. Không tự thực hiện thao tác website.\n\nNhiệm vụ: ".$taskLabels[$task]."\n\nNỘI DUNG ADMIN CUNG CẤP (hãy phân tích trực tiếp nội dung này, không trả lời chung chung):\n---\n".$prompt."\n---\n\nChỉ sử dụng thông tin nằm trong phần Admin cung cấp. Phân biệt rõ dữ kiện, cáo buộc và nhận định.";
-    // Gemini 3.8 uses the Interactions REST API (not the legacy generateContent endpoint).
-    $payloadData = [
-        'model' => 'gemini-3.8-flash',
-        'input' => $input,
-        'generation_config' => [
-            'temperature' => $task === 'write_short' ? 0.9 : 0.4,
-            'max_output_tokens' => $task === 'write_short' ? 12000 : 4096,
-            'thinking_level' => 'low'
-        ]
-    ];
-    if ($task === 'write_short') {
-        $payloadData['response_format'] = [
-            'type' => 'text',
-            'mime_type' => 'application/json',
-            'schema' => [
-                'type' => 'object',
-                'properties' => [
-                    'title' => ['type' => 'string'],
-                    'description' => ['type' => 'string'],
-                    'content' => ['type' => 'string']
-                ],
-                'required' => ['title', 'description', 'content']
-            ]
+    $answer = '';
+    if ($provider === 'groq') {
+        // Groq uses an OpenAI-compatible Chat Completions endpoint.
+        $groqPayload = [
+            'model' => 'openai/gpt-oss-20b',
+            'messages' => [
+                ['role'=>'system','content'=>'Bạn là trợ lý AI nội bộ của website Truyện Đêm. Trả lời bằng tiếng Việt, bám sát yêu cầu, không bịa dữ kiện. Với yêu cầu sáng tác, chỉ trả về JSON hợp lệ có title, description, content; nội dung truyện phải chia đoạn rõ ràng bằng xuống dòng kép.'],
+                ['role'=>'user','content'=>$input]
+            ],
+            'temperature' => 0.9,
+            'max_completion_tokens' => 10000,
+            'response_format' => ['type'=>'json_object']
         ];
-    }
-    $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if (!function_exists('curl_init')) {
-        http_response_code(500); echo json_encode(['error'=>'Hosting chưa bật PHP cURL nên chưa thể kết nối Gemini.'], JSON_UNESCAPED_UNICODE); exit;
-    }
-    $endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-    $raw = false;
-    $curlError = '';
-    $httpCode = 0;
-    $data = [];
-    $usedModel = 'gemini-3.8-flash';
-    // Try the primary model first; if it is overloaded (503), switch to a lighter backup model.
-    $modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
-    foreach ($modelsToTry as $modelIndex => $modelName) {
-        $payloadData['model'] = $modelName;
-        $modelPayload = json_encode($payloadData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $ch = curl_init($endpoint);
-        curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>85,CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],CURLOPT_POSTFIELDS=>$modelPayload]);
+        $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
+        curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>100,CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$groqApiKey],CURLOPT_POSTFIELDS=>json_encode($groqPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
         $raw = curl_exec($ch);
         $curlError = curl_error($ch);
         $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-        $data = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
-        $usedModel = $modelName;
-        if ($raw === false || $curlError !== '' || $httpCode >= 200 && $httpCode < 300) break;
-        // Only fail over for temporary overload; auth, billing and quota errors need user action.
-        if ($httpCode === 503 && $modelIndex === 0) {
-            sleep(2);
-            continue;
+        if ($raw === false || $curlError !== '') {
+            http_response_code(502); echo json_encode(['error'=>'Không kết nối được Groq. Hãy thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
         }
-        break;
-    }
-    if ($raw === false || $curlError !== '') {
-        http_response_code(502); echo json_encode(['error'=>'Không kết nối được Gemini. Hãy thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
-    }
-    if ($httpCode < 200 || $httpCode >= 300) {
-        $apiMessage = (string)($data['error']['message'] ?? '');
-        if ($httpCode === 503) $apiMessage = 'Cả Gemini chính và model dự phòng đều đang quá tải tạm thời. Vui lòng thử lại sau ít phút.';
-        http_response_code(502); echo json_encode(['error'=>$apiMessage !== '' ? 'Gemini báo lỗi: '.$apiMessage : 'Gemini trả về lỗi HTTP '.$httpCode.'.'], JSON_UNESCAPED_UNICODE); exit;
-    }
-    $answer = '';
-    foreach (($data['steps'] ?? []) as $step) {
-        if (($step['type'] ?? '') !== 'model_output') continue;
-        foreach (($step['content'] ?? []) as $part) {
-            if (($part['type'] ?? '') === 'text') $answer .= (string)($part['text'] ?? '');
+        $data = json_decode((string)$raw, true) ?: [];
+        if ($httpCode < 200 || $httpCode >= 300) {
+            $apiMessage = (string)($data['error']['message'] ?? '');
+            http_response_code(502); echo json_encode(['error'=>$apiMessage !== '' ? 'Groq báo lỗi: '.$apiMessage : 'Groq trả về lỗi HTTP '.$httpCode.'.'], JSON_UNESCAPED_UNICODE); exit;
         }
+        $answer = trim((string)($data['choices'][0]['message']['content'] ?? ''));
+        if ($answer === '') {
+            http_response_code(502); echo json_encode(['error'=>'Groq không trả về nội dung. Hãy thử lại hoặc chọn Gemini.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+    } else {
+        // Gemini 3.8 uses the Interactions REST API (not the legacy generateContent endpoint).
+        $payloadData = [
+            'model' => 'gemini-3.8-flash',
+            'input' => $input,
+            'generation_config' => [
+                'temperature' => $task === 'write_short' ? 0.9 : 0.4,
+                'max_output_tokens' => $task === 'write_short' ? 12000 : 4096,
+                'thinking_level' => 'low'
+            ]
+        ];
+        if ($task === 'write_short') {
+            $payloadData['response_format'] = [
+                'type' => 'text',
+                'mime_type' => 'application/json',
+                'schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'title' => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'content' => ['type' => 'string']
+                    ],
+                    'required' => ['title', 'description', 'content']
+                ]
+            ];
+        }
+        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+        $raw = false;
+        $curlError = '';
+        $httpCode = 0;
+        $data = [];
+        $usedModel = 'gemini-3.8-flash';
+        $modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+        foreach ($modelsToTry as $modelIndex => $modelName) {
+            $payloadData['model'] = $modelName;
+            $modelPayload = json_encode($payloadData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $ch = curl_init($endpoint);
+            curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>15,CURLOPT_TIMEOUT=>85,CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],CURLOPT_POSTFIELDS=>$modelPayload]);
+            $raw = curl_exec($ch);
+            $curlError = curl_error($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            $data = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            $usedModel = $modelName;
+            if ($raw === false || $curlError !== '' || $httpCode >= 200 && $httpCode < 300) break;
+            if ($httpCode === 503 && $modelIndex === 0) { sleep(2); continue; }
+            break;
+        }
+        if ($raw === false || $curlError !== '') {
+            http_response_code(502); echo json_encode(['error'=>'Không kết nối được Gemini. Hãy thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        if ($httpCode < 200 || $httpCode >= 300) {
+            $apiMessage = (string)($data['error']['message'] ?? '');
+            if ($httpCode === 503) $apiMessage = 'Cả Gemini chính và model dự phòng đều đang quá tải tạm thời. Vui lòng thử lại sau ít phút.';
+            http_response_code(502); echo json_encode(['error'=>$apiMessage !== '' ? 'Gemini báo lỗi: '.$apiMessage : 'Gemini trả về lỗi HTTP '.$httpCode.'.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        foreach (($data['steps'] ?? []) as $step) {
+            if (($step['type'] ?? '') !== 'model_output') continue;
+            foreach (($step['content'] ?? []) as $part) {
+                if (($part['type'] ?? '') === 'text') $answer .= (string)($part['text'] ?? '');
+            }
+        }
+        if ($answer === '' && isset($data['output_text'])) $answer = (string)$data['output_text'];
     }
-    if ($answer === '' && isset($data['output_text'])) $answer = (string)$data['output_text'];
-    if (($data['status'] ?? 'completed') !== 'completed') {
-        http_response_code(502); echo json_encode(['error'=>'Gemini chưa hoàn tất yêu cầu (trạng thái: '.(string)($data['status'] ?? 'không rõ').'). Hãy thử lại.'], JSON_UNESCAPED_UNICODE); exit;
+    if ($provider === 'gemini' && ($data['status'] ?? 'completed') !== 'completed') {
+        http_response_code(502); echo json_encode(['error'=>'AI chưa hoàn tất yêu cầu (trạng thái: '.(string)($data['status'] ?? 'không rõ').'). Hãy thử lại.'], JSON_UNESCAPED_UNICODE); exit;
     }
     if ($answer === '') {
-        http_response_code(502); echo json_encode(['error'=>'Gemini không trả về nội dung văn bản. Có thể yêu cầu bị chặn hoặc vượt giới hạn.'], JSON_UNESCAPED_UNICODE); exit;
+        http_response_code(502); echo json_encode(['error'=>'AI không trả về nội dung văn bản. Có thể yêu cầu bị chặn hoặc vượt giới hạn.'], JSON_UNESCAPED_UNICODE); exit;
     }
     $_SESSION['admin_ai_calls'] = array_merge($history, [$now]);
     if ($task === 'write_short') {
@@ -328,7 +370,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </style></head><body class="admin-theme">
 <?php include __DIR__.'/_nav.php'; ?>
 <main class="ai-admin-wrap">
-<header class="ai-admin-head"><h1>✦ Trợ lý AI quản trị</h1><p>Phân tích, hỗ trợ quản trị và sáng tác truyện ngắn bằng Gemini.</p></header>
+<header class="ai-admin-head"><h1>✦ Trợ lý AI quản trị</h1><p>Phân tích, hỗ trợ quản trị bằng Gemini; sáng tác truyện ngắn bằng Gemini hoặc Groq.</p></header>
 <?php if($apiKey===''): ?><div class="ai-admin-alert"><strong>Chưa kết nối Gemini.</strong> Tạo file <code>includes/gemini.php</code> trên hosting và đặt API key trong file đó. Không đưa khóa lên GitHub hoặc gửi qua khung chat.</div><?php endif; ?>
 <section class="ai-admin-card">
 <h2 style="margin:0 0 10px;color:#202b40;font-size:19px">⚙️ Thực thi lệnh quản trị</h2>
@@ -351,6 +393,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </section>
 <section class="ai-admin-card">
 <h2 style="margin:0 0 14px;color:#202b40;font-size:19px">✍️ AI sáng tác truyện ngắn</h2>
+<div style="margin:0 0 14px"><label for="storyProvider">AI dùng để sáng tác</label><select id="storyProvider"><option value="gemini">Gemini (hiện tại)</option><option value="groq">Groq (mới)</option></select><p class="ai-admin-hint">Groq cần cấu hình khóa riêng trong includes/groq.php trên hosting.</p></div>
 <div class="ai-writer-fields">
 <div><label for="storyTitle">Tên truyện (có thể để trống để AI đặt)</label><input id="storyTitle" maxlength="220" placeholder="Ví dụ: Tiếng Gõ Sau Cánh Cửa"></div>
 <div><label for="storyGenre">Thể loại</label><select id="storyGenre"><option>Kinh dị</option></select></div>
@@ -383,7 +426,7 @@ const csrf=<?=json_encode($csrf)?>;
 const post=async(values)=>{const body=new URLSearchParams({...values,csrf});const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body,credentials:'same-origin'});const data=await response.json();if(!response.ok)throw new Error(data.error||'Không thể xử lý yêu cầu.');return data;};
 const write=document.getElementById('writeStory'),writeError=document.getElementById('writeError'),writeStatus=document.getElementById('writeStatus'),editor=document.getElementById('storyEditor');
 const showError=(el,msg)=>{el.textContent=msg;el.style.display='block';};
-write?.addEventListener('click',async()=>{write.disabled=true;writeError.style.display='none';writeStatus.textContent='Gemini đang sáng tác, có thể mất một chút thời gian...';try{const idea='Thể loại: Kinh dị. Độ dài: khoảng 1.500 từ. Phong cách: Chậm rãi, giàu cảm xúc. Tiêu đề mong muốn: '+(document.getElementById('storyTitle').value.trim()||'AI tự đặt tiêu đề phù hợp')+'. Ý tưởng/bối cảnh: '+(document.getElementById('storyIdea').value.trim()||'AI tự xây dựng cốt truyện mới, độc đáo.');const data=await post({action:'generate',task:'write_short',prompt:idea});document.getElementById('generatedTitle').value=data.story.title;document.getElementById('generatedDescription').value=data.story.description;document.getElementById('generatedContent').value=data.story.content;editor.hidden=false;writeStatus.textContent='Đã sáng tác xong · Còn khoảng '+data.remaining+' lượt trong giờ hiện tại.';editor.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){showError(writeError,e.message);writeStatus.textContent='Chưa hoàn thành.';}finally{write.disabled=false;}});
+write?.addEventListener('click',async()=>{write.disabled=true;writeError.style.display='none';const provider=document.getElementById('storyProvider').value;writeStatus.textContent=(provider==='groq'?'Groq':'Gemini')+' đang sáng tác, có thể mất một chút thời gian...';try{const idea='Thể loại: Kinh dị. Độ dài: khoảng 1.500 từ. Phong cách: Chậm rãi, giàu cảm xúc. Tiêu đề mong muốn: '+(document.getElementById('storyTitle').value.trim()||'AI tự đặt tiêu đề phù hợp')+'. Ý tưởng/bối cảnh: '+(document.getElementById('storyIdea').value.trim()||'AI tự xây dựng cốt truyện mới, độc đáo.');const data=await post({action:'generate',task:'write_short',provider,prompt:idea});document.getElementById('generatedTitle').value=data.story.title;document.getElementById('generatedDescription').value=data.story.description;document.getElementById('generatedContent').value=data.story.content;editor.hidden=false;writeStatus.textContent='Đã sáng tác xong · Còn khoảng '+data.remaining+' lượt trong giờ hiện tại.';editor.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){showError(writeError,e.message);writeStatus.textContent='Chưa hoàn thành.';}finally{write.disabled=false;}});
 const save=document.getElementById('saveStoryDraft'),saveError=document.getElementById('saveError');
 save?.addEventListener('click',async()=>{save.disabled=true;saveError.style.display='none';try{const data=await post({action:'save_draft',title:document.getElementById('generatedTitle').value,description:document.getElementById('generatedDescription').value,content:document.getElementById('generatedContent').value});save.textContent='✓ Đã lưu bản nháp';const link=document.createElement('a');link.href=data.url;link.textContent=' Mở Kho truyện (bản nháp)';link.style.marginLeft='10px';save.parentNode.appendChild(link);}catch(e){showError(saveError,e.message);}finally{save.disabled=false;}});
 document.getElementById('copyStory')?.addEventListener('click',async()=>{const text=document.getElementById('generatedContent').value;try{await navigator.clipboard.writeText(text);document.getElementById('copyStory').textContent='✓ Đã sao chép';}catch(e){showError(saveError,'Trình duyệt không cho phép sao chép tự động. Hãy chọn nội dung và sao chép thủ công.');}});
