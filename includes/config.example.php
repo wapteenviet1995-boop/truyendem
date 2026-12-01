@@ -7,4 +7,6 @@ return [
     'db_user' => 'if0_43395839',
     'db_pass' => 'DIEN_MAT_KHAU_MYSQL_TAI_DAY',
     'setup_key' => 'THAY_BANG_MOT_CHUOI_BI_MAT_DAI_NGAU_NHIEN',
+    // OpenAI API key: chỉ cấu hình trên hosting trong includes/config.php, không commit lên GitHub.
+    'openai_api_key' => '',
 ];
