@@ -62,6 +62,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if ($action === 'report_list') {
+        try {
+            $q = $pdo->query("SELECT r.id,r.reason,r.details,r.status,r.created_at,r.reporter_name,r.reporter_email,s.title AS story_title,s.story_kind,s.story_type,c.title AS chapter_title,c.chapter_number,m.display_name AS member_name FROM content_reports r JOIN stories s ON s.id=r.story_id LEFT JOIN chapters c ON c.id=r.chapter_id LEFT JOIN members m ON m.id=r.reporter_member_id ORDER BY FIELD(r.status,'pending','reviewing','resolved','dismissed'),r.created_at DESC LIMIT 30");
+            $items = $q->fetchAll(PDO::FETCH_ASSOC);
+            echo json_encode(['ok'=>true,'reports'=>$items], JSON_UNESCAPED_UNICODE); exit;
+        } catch (Throwable $e) {
+            error_log('TruyenDem AI report list failed: '.$e->getMessage());
+            http_response_code(500);
+            echo json_encode(['error'=>'Không đọc được báo cáo. Hãy kiểm tra bảng content_reports và chạy database/moderation_staff.sql nếu chưa cài.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+    }
+
     if ($action === 'admin_command') {
         $command = trim((string)($_POST['command'] ?? ''));
         if ($command === '' || mb_strlen($command, 'UTF-8') > 500) {
@@ -163,6 +175,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $task = trim((string)($_POST['task'] ?? 'review'));
     $prompt = trim((string)($_POST['prompt'] ?? ''));
+    if ($action === 'report_analyze') {
+        $reportId = (int)($_POST['report_id'] ?? 0);
+        if ($reportId < 1) {
+            http_response_code(422); echo json_encode(['error'=>'Mã báo cáo không hợp lệ.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        try {
+            $rq = $pdo->prepare("SELECT r.*,s.title AS story_title,s.author AS story_author,s.category AS story_category,s.story_kind,s.story_type,s.short_content,c.title AS chapter_title,c.chapter_number,c.content AS chapter_content,m.display_name AS member_name FROM content_reports r JOIN stories s ON s.id=r.story_id LEFT JOIN chapters c ON c.id=r.chapter_id LEFT JOIN members m ON m.id=r.reporter_member_id WHERE r.id=? LIMIT 1");
+            $rq->execute([$reportId]);
+            $report = $rq->fetch(PDO::FETCH_ASSOC);
+            if (!$report) {
+                http_response_code(404); echo json_encode(['error'=>'Không tìm thấy báo cáo này.'], JSON_UNESCAPED_UNICODE); exit;
+            }
+            $reasonLabels = ['spam'=>'Spam / quảng cáo','copyright'=>'Bản quyền','harassment'=>'Quấy rối / xúc phạm','illegal'=>'Nội dung trái pháp luật','other'=>'Khác'];
+            $statusLabels = ['pending'=>'Chờ xử lý','reviewing'=>'Đang xem xét','resolved'=>'Đã xử lý','dismissed'=>'Không vi phạm'];
+            $evidence = trim((string)($report['chapter_content'] ?? ''));
+            if ($evidence === '') $evidence = trim((string)($report['short_content'] ?? ''));
+            if ($evidence === '') $evidence = 'Không có nội dung bài/chương được lưu để đối chiếu.';
+            if (mb_strlen($evidence, 'UTF-8') > 7000) $evidence = mb_substr($evidence, 0, 7000, 'UTF-8') . "\\n[Đã rút gọn phần nội dung còn lại]";
+            $prompt = "Hãy phân tích báo cáo vi phạm thật trong hệ thống Truyện Đêm.\n".
+                "Mã báo cáo: #".$reportId."\n".
+                "Trạng thái: ".($statusLabels[$report['status']] ?? $report['status'])."\n".
+                "Thời gian: ".$report['created_at']."\n".
+                "Lý do người dùng chọn: ".($reasonLabels[$report['reason']] ?? $report['reason'])."\n".
+                "Chi tiết phản ánh: ".$report['details']."\n".
+                "Người báo cáo: ".($report['member_name'] ?: ($report['reporter_name'] ?: 'Ẩn danh'))."\n".
+                "Email người báo cáo: ".($report['reporter_email'] ?: 'Không cung cấp')."\n".
+                "Bài viết: ".$report['story_title']." (tác giả hiển thị: ".$report['story_author'].", thể loại: ".$report['story_category'].")\n".
+                "Phần bị báo cáo: ".(!empty($report['chapter_id']) ? 'Chương '.(int)$report['chapter_number'].' - '.($report['chapter_title'] ?? '') : 'Toàn bộ truyện')."\n".
+                "NỘI DUNG THỰC TẾ ĐỂ ĐỐI CHIẾU:\n".$evidence;
+            $task = 'report';
+        } catch (Throwable $e) {
+            error_log('TruyenDem AI report analysis context failed: '.$e->getMessage());
+            http_response_code(500); echo json_encode(['error'=>'Không lấy được dữ liệu đầy đủ của báo cáo để phân tích.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+    }
     if (!in_array($task, ['review','summary','policy','report','custom','write_short'], true) || $prompt === '' || mb_strlen($prompt, 'UTF-8') > 12000) {
         http_response_code(422); echo json_encode(['error'=>'Yêu cầu không hợp lệ hoặc nội dung vượt quá 12.000 ký tự.'], JSON_UNESCAPED_UNICODE); exit;
     }
@@ -285,6 +332,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div id="commandResult" class="ai-admin-result" style="margin-top:12px"></div>
 <p class="ai-admin-hint">Lệnh hỗ trợ: xóa bài viết theo tiêu đề/slug/ID; khóa, mở khóa hoặc xóa tài khoản theo tên/email/ID; khóa hoặc mở bình luận toàn website.</p>
 </section>
+<section class="ai-admin-card" id="aiReportsPanel">
+<h2 style="margin:0 0 8px;color:#202b40;font-size:19px">⚑ Báo cáo vi phạm từ website</h2>
+<p style="margin:0 0 14px;color:#68758b;line-height:1.6">AI đọc báo cáo thật trong cơ sở dữ liệu, kèm nội dung truyện/chương liên quan để đối chiếu. Chỉ đọc dữ liệu, không tự đổi trạng thái báo cáo.</p>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="ai-admin-submit" id="refreshReports" type="button" style="margin:0">↻ Tải báo cáo mới</button><span class="ai-admin-status" id="reportsStatus">Đang tải báo cáo…</span></div>
+<div class="ai-admin-error" id="reportsError"></div>
+<div id="reportsList" style="display:grid;gap:12px"></div>
+<div id="reportAnalysis" class="ai-admin-result" style="margin-top:16px"></div>
+</section>
 <section class="ai-admin-card">
 <h2 style="margin:0 0 14px;color:#202b40;font-size:19px">✍️ AI sáng tác truyện ngắn</h2>
 <div class="ai-writer-fields">
@@ -325,6 +380,14 @@ save?.addEventListener('click',async()=>{save.disabled=true;saveError.style.disp
 document.getElementById('copyStory')?.addEventListener('click',async()=>{const text=document.getElementById('generatedContent').value;try{await navigator.clipboard.writeText(text);document.getElementById('copyStory').textContent='✓ Đã sao chép';}catch(e){showError(saveError,'Trình duyệt không cho phép sao chép tự động. Hãy chọn nội dung và sao chép thủ công.');}});
 const commandInput=document.getElementById('adminCommand'),commandButton=document.getElementById('runAdminCommand'),commandError=document.getElementById('commandError'),commandResult=document.getElementById('commandResult'),commandStatus=document.getElementById('commandStatus');
 commandButton?.addEventListener('click',async()=>{const command=commandInput.value.trim();if(!command){showError(commandError,'Bạn hãy nhập lệnh quản trị.');return;}commandButton.disabled=true;commandError.style.display='none';commandResult.textContent='Đang xử lý lệnh...';try{const data=await post({action:'admin_command',command});commandResult.textContent=data.message||'Đã hoàn tất.';commandStatus.textContent='Đã thực hiện thành công.';commandInput.value='';}catch(e){commandResult.textContent='';showError(commandError,e.message);commandStatus.textContent='Lệnh chưa được thực hiện.';}finally{commandButton.disabled=false;}});
+const reportsList=document.getElementById('reportsList'),reportsStatus=document.getElementById('reportsStatus'),reportsError=document.getElementById('reportsError'),reportAnalysis=document.getElementById('reportAnalysis');
+const reasonNames={spam:'Spam / quảng cáo',copyright:'Bản quyền',harassment:'Quấy rối / xúc phạm',illegal:'Nội dung trái pháp luật',other:'Khác'};
+const statusNames={pending:'Chờ xử lý',reviewing:'Đang xem xét',resolved:'Đã xử lý',dismissed:'Không vi phạm'};
+const safeText=(value)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const loadReports=async()=>{reportsError.style.display='none';reportsStatus.textContent='Đang tải…';reportsList.textContent='';try{const data=await post({action:'report_list'});if(!data.reports.length){reportsList.textContent='Chưa có báo cáo nào trong hệ thống.';}else{data.reports.forEach(r=>{const card=document.createElement('article');card.style.cssText='border:1px solid #e3e8f0;border-radius:12px;padding:14px;background:#fbfcfe';card.innerHTML='<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>#'+Number(r.id)+' · '+safeText(reasonNames[r.reason]||r.reason)+'</strong><span>'+safeText(statusNames[r.status]||r.status)+'</span></div><h3 style="margin:8px 0 4px;font-size:16px">'+safeText(r.story_title)+'</h3><p style="margin:0 0 8px;color:#6b7588;font-size:13px">'+safeText(r.chapter_title?'Chương '+r.chapter_number+' · '+r.chapter_title:'Toàn bộ truyện')+' · '+safeText(r.created_at)+'</p><p style="margin:0 0 8px;white-space:pre-wrap">'+safeText(r.details)+'</p><p style="margin:0 0 12px;color:#68758b;font-size:13px">Người gửi: '+safeText(r.member_name||r.reporter_name||'Ẩn danh')+'</p><button type="button" class="ai-admin-submit" data-report-id="'+Number(r.id)+'" style="margin:0">✦ Phân tích báo cáo này</button>';reportsList.appendChild(card);});}reportsStatus.textContent='Đã tải '+data.reports.length+' báo cáo gần nhất.';}catch(e){showError(reportsError,e.message);reportsStatus.textContent='Không tải được báo cáo.';}};
+document.getElementById('refreshReports')?.addEventListener('click',loadReports);
+reportsList?.addEventListener('click',async(event)=>{const button=event.target.closest('[data-report-id]');if(!button)return;button.disabled=true;reportAnalysis.textContent='AI đang đọc báo cáo và nội dung liên quan…';try{const data=await post({action:'report_analyze',report_id:button.dataset.reportId});reportAnalysis.textContent=data.answer||'Không có kết quả.';reportAnalysis.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){reportAnalysis.textContent='';showError(reportsError,e.message);}finally{button.disabled=false;}});
+loadReports();
 const btn=document.getElementById('aiRun'),prompt=document.getElementById('aiPrompt'),task=document.getElementById('aiTask'),result=document.getElementById('aiResult'),error=document.getElementById('aiError'),status=document.getElementById('aiStatus');
 btn?.addEventListener('click',async()=>{if(!prompt.value.trim()){showError(error,'Bạn hãy nhập nội dung cần phân tích.');return;}btn.disabled=true;error.style.display='none';status.textContent='Gemini đang xử lý...';result.textContent='Đang chờ phản hồi từ Gemini…';try{const data=await post({action:'generate',task:task.value,prompt:prompt.value});result.textContent=data.answer;status.textContent='Còn khoảng '+data.remaining+' lượt trong giờ hiện tại.';}catch(e){result.textContent='Chưa có kết quả.';showError(error,e.message);status.textContent='Vui lòng kiểm tra kết nối và thử lại.';}finally{btn.disabled=false;}});
 })();
