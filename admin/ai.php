@@ -75,36 +75,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $normalized = trim((string)preg_replace('/[^a-z0-9@._#-]+/', ' ', $normalized));
         $normalized = preg_replace('/\\s+/', ' ', $normalized);
         try {
-            if (preg_match('/^(?:khoa|tat|dong) binh luan$/', $normalized)) {
+            $storyAction = null; $memberAction = null; $target = '';
+            $raw = trim(preg_replace('/[\\s\\p{P}]+$/u', '', $command));
+
+            // Match Vietnamese commands directly first, preserving the exact title, email or username.
+            if (preg_match('/^(?:xóa|xoa|gỡ bỏ|go bo)\\s+(?:bài viết|bai viet|truyện|truyen)(?:\\s+(?:có tiêu đề|co tieu de))?\\s+(.+)$/iu', $raw, $m)) {
+                $storyAction = 'delete'; $target = trim($m[1]);
+            } elseif (preg_match('/^(?:khóa|khoa|chặn|chan)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $raw, $m)) {
+                $memberAction = 'lock'; $target = trim($m[1]);
+            } elseif (preg_match('/^(?:mở khóa|mo khoa|mở|mo)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $raw, $m)) {
+                $memberAction = 'unlock'; $target = trim($m[1]);
+            } elseif (preg_match('/^(?:xóa vĩnh viễn|xoa vinh vien|xóa|xoa)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $raw, $m)) {
+                $memberAction = 'delete'; $target = trim($m[1]);
+            }
+
+            // Global comment commands accept common natural variations.
+            if (preg_match('/^(?:khóa|khoa|tắt|tat|đóng|dong)\\s+(?:toàn bộ\\s+)?bình luận$/iu', $raw)) {
                 $pdo->prepare("INSERT INTO site_settings(setting_key,setting_value) VALUES('comments_enabled','0') ON DUPLICATE KEY UPDATE setting_value='0'")->execute();
                 error_log('TruyenDem AI admin command: comments disabled by admin_id='.(int)$_SESSION['blog_admin_id']);
                 echo json_encode(['ok'=>true,'executed'=>true,'message'=>'Đã khóa bình luận trên toàn website.'], JSON_UNESCAPED_UNICODE); exit;
             }
-            if (preg_match('/^(?:mo|bat) binh luan$/', $normalized)) {
+            if (preg_match('/^(?:mở|mo|bật|bat)\\s+(?:toàn bộ\\s+)?bình luận$/iu', $raw)) {
                 $pdo->prepare("INSERT INTO site_settings(setting_key,setting_value) VALUES('comments_enabled','1') ON DUPLICATE KEY UPDATE setting_value='1'")->execute();
                 error_log('TruyenDem AI admin command: comments enabled by admin_id='.(int)$_SESSION['blog_admin_id']);
                 echo json_encode(['ok'=>true,'executed'=>true,'message'=>'Đã mở lại bình luận trên toàn website.'], JSON_UNESCAPED_UNICODE); exit;
             }
-            $storyAction = null; $memberAction = null; $target = '';
-            if (preg_match('/^(?:xoa|go bo) (?:bai viet|truyen)(?: co tieu de)? (.+)$/', $normalized, $m)) {
-                $storyAction = 'delete'; $target = trim($m[1]);
-            } elseif (preg_match('/^(?:khoa|chan) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
-                $memberAction = 'lock'; $target = trim($m[1]);
-            } elseif (preg_match('/^(?:mo khoa|mo) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
-                $memberAction = 'unlock'; $target = trim($m[1]);
-            } elseif (preg_match('/^(?:xoa|xoa vinh vien) (?:tai khoan|nick|thanh vien) (.+)$/', $normalized, $m)) {
-                $memberAction = 'delete'; $target = trim($m[1]);
-            }
-            // Use the original, unmodified target text for exact database lookups (Vietnamese accents and punctuation matter).
-            if ($storyAction === 'delete' && preg_match('/^(?:xóa|xoa|gỡ bỏ|go bo)\\s+(?:bài viết|bai viet|truyện|truyen)(?:\\s+có tiêu đề|\\s+co tieu de)?\\s+(.+)$/iu', $command, $rawMatch)) {
-                $target = trim($rawMatch[1]);
-            } elseif ($memberAction === 'lock' && preg_match('/^(?:khóa|khoa|chặn|chan)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $command, $rawMatch)) {
-                $target = trim($rawMatch[1]);
-            } elseif ($memberAction === 'unlock' && preg_match('/^(?:mở khóa|mo khoa|mở|mo)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $command, $rawMatch)) {
-                $target = trim($rawMatch[1]);
-            } elseif ($memberAction === 'delete' && preg_match('/^(?:xóa|xoa|xóa vĩnh viễn|xoa vinh vien)\\s+(?:tài khoản|tai khoan|nick|thành viên|thanh vien)\\s+(.+)$/iu', $command, $rawMatch)) {
-                $target = trim($rawMatch[1]);
-            }
+
             if ($target === '') {
                 http_response_code(422);
                 echo json_encode(['error'=>'Mình chưa nhận diện được lệnh. Ví dụ: “xóa bài viết ID 123”, “khóa nick ten_thanh_vien”, “xóa nick email@example.com”, hoặc “khóa bình luận”.'], JSON_UNESCAPED_UNICODE); exit;
