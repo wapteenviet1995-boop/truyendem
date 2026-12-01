@@ -77,6 +77,7 @@ if (($_SESSION['blog_admin_role'] ?? 'admin') === 'admin') {
     <div class="admin-nav-caption">KHÔNG GIAN LÀM VIỆC</div>
     <nav class="admin-nav">
       <a class="active" href="index.php"><span class="nav-icon">⌂</span><span>Tổng quan</span></a>
+      <?php if(($_SESSION["blog_admin_role"] ?? "") === "admin"): ?><a href="ai.php"><span class="nav-icon">✦</span><span>Trợ lý AI</span><span class="nav-tag">AI</span></a><?php endif; ?>
       <?php if(($_SESSION["blog_admin_role"] ?? "admin") === "admin"): ?>
       <div class="admin-nav-caption">QUẢN LÝ NỘI DUNG</div>
       <a href="stories.php?list=short"><span class="nav-icon">▤</span><span>Truyện ngắn</span></a>
