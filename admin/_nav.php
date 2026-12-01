@@ -11,6 +11,7 @@ if (($_SESSION['blog_admin_role'] ?? 'admin') === 'admin') {
  $adminLinks[] = ['stories.php?list=all','Kho truyện','▤'];
  $adminLinks[] = ['audio.php','Studio audio','♫'];
  $adminLinks[] = ['members.php','Thành viên','♙'];
+ $adminLinks[] = ['messages.php','Tin nhắn riêng','✉'];
  $adminLinks[] = ['contributors.php','Cộng tác viên','✦'];
  $adminLinks[] = ['contributor-rewards.php','Nhuận bút CTV','₫'];
  $adminLinks[] = ['contributor-reward-settings.php','Cấu hình nhuận bút','⚙'];
