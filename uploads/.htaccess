@@ -1,5 +1,6 @@
-# Không cho chạy file PHP trong thư mục ảnh tải lên
-<FilesMatch "\\.php$">
+# Thu muc upload chi phuc vu tep media, khong cho thuc thi ma lenh.
+Options -Indexes -ExecCGI
+
+<FilesMatch "(?i)\.(php[0-9]*|phtml|pht|phar|cgi|pl|py|sh|shtml)$">
   Require all denied
 </FilesMatch>
-Options -Indexes

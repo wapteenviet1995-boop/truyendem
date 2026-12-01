@@ -54,7 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
                 $mime = $finfo->file($file['tmp_name']);
                 $extensions = ['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
-                if (!isset($extensions[$mime]) || @getimagesize($file['tmp_name']) === false) {
+                $imageInfo = @getimagesize($file['tmp_name']);
+                if (!isset($extensions[$mime]) || $imageInfo === false || ($imageInfo['mime'] ?? '') !== $mime) {
                     http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Chỉ nhận ảnh JPG, PNG hoặc WEBP hợp lệ.']); exit;
                 }
                 $uploadDir = __DIR__ . '/../uploads/stories';
