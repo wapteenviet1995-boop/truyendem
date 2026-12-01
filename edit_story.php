@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/notifications.php';
-if (empty($_SESSION['member_id'])) { header('Location: login.php?next=submit_story.php'); exit; }
+if (empty($_SESSION['member_id'])) { $returnTo='edit_story.php?id='.(int)($_GET['id']??$_POST['story_id']??0); header('Location: login.php?next='.rawurlencode($returnTo)); exit; }
 $memberId=(int)$_SESSION['member_id'];
 $storyId=(int)($_GET['id']??$_POST['story_id']??0);
 if($storyId<1){http_response_code(404);exit('Không tìm thấy truyện.');}
