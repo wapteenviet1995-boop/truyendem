@@ -36,6 +36,21 @@ $storyQ=$pdo->prepare('SELECT id,title,story_kind,story_type,status FROM stories
 $storyQ->execute([$storyId,$memberId]);$story=$storyQ->fetch(PDO::FETCH_ASSOC);
 if(!$story){http_response_code(404);exit('Tác phẩm không tồn tại hoặc không thuộc tài khoản của bạn.');}
 $historyReady=sv_table_ready($pdo);
+
+// Existing published stories predate version history and therefore have no snapshots.
+// Create a safe baseline snapshot the first time their owner opens this page.
+if ($historyReady) {
+    try {
+        $countQ = $pdo->prepare('SELECT COUNT(*) FROM story_versions WHERE story_id=? AND member_id=?');
+        $countQ->execute([$storyId, $memberId]);
+        if ((int)$countQ->fetchColumn() === 0) {
+            sv_capture($pdo, $storyId, $memberId, 'Bản lưu đầu tiên');
+        }
+    } catch (Throwable $e) {
+        error_log('[TruyenDem story-history snapshot] ' . $e->getMessage());
+        $error = 'Chưa thể tạo bản lưu ban đầu. Trang vẫn có thể mở, nhưng cần kiểm tra cấu trúc dữ liệu lịch sử.';
+    }
+}
 if($_SERVER['REQUEST_METHOD']==='POST' && $historyReady){
  if(!hash_equals($csrf,(string)($_POST['csrf']??''))){$error='Phiên bảo mật đã hết hạn. Hãy tải lại trang.';}
  elseif((string)($_POST['action']??'')==='restore'){
