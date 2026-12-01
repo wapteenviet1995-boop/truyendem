@@ -41,3 +41,83 @@
 .td-community-avatar.td-avatar-shell{width:39px;height:39px;overflow:visible!important}
 .af-current.td-avatar-shell{width:96px;height:96px;overflow:visible!important}
 @media(max-width:600px){.account-avatar.td-avatar-shell,.member-public-symbol.td-avatar-shell{width:100px;height:100px}.td-author-avatar.td-avatar-shell{width:48px;height:48px}.leaderboard-avatar.td-avatar-shell{width:38px;height:38px}}
+
+
+/* Global rendering fix: keep avatar photo and decorative frame visible across every page. */
+.td-avatar-shell{
+  position:relative!important;
+  display:inline-block!important;
+  box-sizing:border-box!important;
+  flex:0 0 auto!important;
+  vertical-align:middle!important;
+  overflow:visible!important;
+  isolation:isolate!important;
+  aspect-ratio:1/1;
+}
+.td-avatar-shell>.td-avatar-photo{
+  position:absolute!important;
+  inset:13%!important;
+  display:block!important;
+  width:auto!important;
+  height:auto!important;
+  min-width:0!important;
+  min-height:0!important;
+  overflow:hidden!important;
+  border-radius:50%!important;
+  z-index:1!important;
+  background:linear-gradient(145deg,#322344,#171321)!important;
+}
+.td-avatar-shell>.td-avatar-photo>img{
+  position:absolute!important;
+  inset:0!important;
+  display:block!important;
+  visibility:visible!important;
+  opacity:1!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  object-fit:cover!important;
+  object-position:center!important;
+  border:0!important;
+  border-radius:50%!important;
+}
+.td-avatar-shell>.td-avatar-fallback{
+  position:absolute!important;
+  inset:13%!important;
+  display:grid!important;
+  place-items:center!important;
+  z-index:1!important;
+  border-radius:50%!important;
+}
+.td-avatar-shell>.td-avatar-frame-image{
+  position:absolute!important;
+  inset:-10%!important;
+  display:block!important;
+  visibility:visible!important;
+  opacity:1!important;
+  z-index:3!important;
+  width:120%!important;
+  height:120%!important;
+  max-width:none!important;
+  max-height:none!important;
+  object-fit:contain!important;
+  object-position:center!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  pointer-events:none!important;
+}
+.account-avatar.td-avatar-shell,
+.member-public-symbol.td-avatar-shell{width:112px!important;height:112px!important;min-width:112px!important;min-height:112px!important}
+.af-current.td-avatar-shell{width:82px!important;height:82px!important}
+.leaderboard-avatar.td-avatar-shell,
+.leaderboard-avatar-inner.td-avatar-shell{width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important}
+.td-author-avatar.td-avatar-shell{width:56px!important;height:56px!important}
+.td-community-avatar.td-avatar-shell{width:39px!important;height:39px!important}
+@media(max-width:600px){
+ .account-avatar.td-avatar-shell,.member-public-symbol.td-avatar-shell{width:100px!important;height:100px!important;min-width:100px!important;min-height:100px!important}
+ .leaderboard-avatar.td-avatar-shell,.leaderboard-avatar-inner.td-avatar-shell{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important}
+ .td-author-avatar.td-avatar-shell{width:48px!important;height:48px!important}
+}
