@@ -63,12 +63,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $pdo->prepare("INSERT INTO stories(title,slug,author,member_id,description,cover_url,category,story_type,status,story_kind,short_content) VALUES(?,?,?,?,?,?,?,?, 'draft',?,?)")
      ->execute([$copyTitle,$copySlug,(string)$original['author'],$memberId,(string)$original['description'],(string)$original['cover_url'],(string)$original['category'],(string)$original['story_type'],(string)$original['story_kind'],$original['short_content']]);
     $copyId=(int)$pdo->lastInsertId();
-    $chapters=$pdo->prepare('SELECT chapter_number,title,content,is_locked,unlock_price FROM chapters WHERE story_id=? ORDER BY chapter_number,id');$chapters->execute([$draftId]);
+    $chapters=$pdo->prepare('SELECT id,chapter_number,title,content,is_locked,unlock_price FROM chapters WHERE story_id=? ORDER BY chapter_number,id');$chapters->execute([$draftId]);$chapterMap=[];
     $insertChapter=$pdo->prepare("INSERT INTO chapters(story_id,chapter_number,title,content,is_locked,unlock_price,status) VALUES(?,?,?,?,?,?,'draft')");
-    foreach($chapters->fetchAll(PDO::FETCH_ASSOC) as $chapter)$insertChapter->execute([$copyId,(int)$chapter['chapter_number'],(string)$chapter['title'],(string)$chapter['content'],(int)$chapter['is_locked'],(int)$chapter['unlock_price']]);
+    foreach($chapters->fetchAll(PDO::FETCH_ASSOC) as $chapter){$insertChapter->execute([$copyId,(int)$chapter['chapter_number'],(string)$chapter['title'],(string)$chapter['content'],(int)$chapter['is_locked'],(int)$chapter['unlock_price']]);$chapterMap[(int)$chapter['id']]=(int)$pdo->lastInsertId();}
     $tracks=$pdo->prepare('SELECT chapter_id,title,audio_url,source_type,duration_seconds,track_order FROM audio_tracks WHERE story_id=? ORDER BY track_order,id');$tracks->execute([$draftId]);
     $insertTrack=$pdo->prepare("INSERT INTO audio_tracks(story_id,chapter_id,title,audio_url,source_type,duration_seconds,track_order,status) VALUES(?,?,?,?,?,?,?,'draft')");
-    foreach($tracks->fetchAll(PDO::FETCH_ASSOC) as $track)$insertTrack->execute([$copyId,$track['chapter_id']===null?null:(int)$track['chapter_id'],(string)$track['title'],(string)$track['audio_url'],(string)$track['source_type'],(int)$track['duration_seconds'],(int)$track['track_order']]);
+    foreach($tracks->fetchAll(PDO::FETCH_ASSOC) as $track){$oldChapterId=$track['chapter_id']===null?0:(int)$track['chapter_id'];$newChapterId=$chapterMap[$oldChapterId]??null;$insertTrack->execute([$copyId,$newChapterId,(string)$track['title'],(string)$track['audio_url'],(string)$track['source_type'],(int)$track['duration_seconds'],(int)$track['track_order']]);}
     $pdo->commit();header('Location: submit_story.php?state=draft&manage=duplicated#my-stories');exit;
    }elseif($action==='delete_draft'){
     $draftId=(int)($_POST['story_id']??0);$pdo->beginTransaction();$lock=$pdo->prepare("SELECT id FROM stories WHERE id=? AND member_id=? AND status='draft' FOR UPDATE");$lock->execute([$draftId,$memberId]);
