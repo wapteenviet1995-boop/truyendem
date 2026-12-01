@@ -126,3 +126,125 @@ html[data-theme="light"] body.story-site .td-top-story-count,html[data-theme="li
  body.story-site .td-home-card-cover{flex-basis:82px!important;width:82px!important}
 }
 @media(prefers-reduced-motion:reduce){body.story-site .story-card,body.story-site .td-home-card{transition:none!important}}
+
+
+/* Truyen ngan moi + truyen dai: use the same vertical book-card grid as "Truyen moi cap nhat". */
+body.story-site #short-stories .td-home-cards,
+body.story-site #serial-stories .td-home-cards{
+ display:grid!important;
+ grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ gap:16px!important;
+}
+body.story-site #short-stories .td-home-card,
+body.story-site #serial-stories .td-home-card{
+ display:flex!important;
+ flex-direction:column!important;
+ min-width:0!important;
+ min-height:0!important;
+ overflow:hidden!important;
+ border:1px solid #2d2636!important;
+ border-radius:18px!important;
+ background:#131119!important;
+ box-shadow:0 12px 30px #0004!important;
+}
+body.story-site #short-stories .td-home-card-cover,
+body.story-site #serial-stories .td-home-card-cover{
+ display:grid!important;
+ place-items:center!important;
+ flex:0 0 auto!important;
+ width:100%!important;
+ height:clamp(165px,19vw,230px)!important;
+ min-height:0!important;
+ overflow:hidden!important;
+ background:linear-gradient(145deg,#30213d,#121019)!important;
+}
+body.story-site #short-stories .td-home-card-cover img,
+body.story-site #serial-stories .td-home-card-cover img{
+ display:block!important;
+ width:100%!important;
+ height:100%!important;
+ min-height:0!important;
+ object-fit:cover!important;
+}
+body.story-site #short-stories .td-home-card-body,
+body.story-site #serial-stories .td-home-card-body{
+ display:flex!important;
+ flex:1!important;
+ flex-direction:column!important;
+ min-width:0!important;
+ padding:14px!important;
+}
+body.story-site #short-stories .td-home-card-tag,
+body.story-site #serial-stories .td-home-card-tag{
+ display:inline-flex!important;
+ align-self:flex-start!important;
+ padding:5px 9px!important;
+ border:1px solid #4a385c!important;
+ border-radius:999px!important;
+ background:#21192b!important;
+ color:#d0adee!important;
+ font-size:9px!important;
+}
+body.story-site #short-stories .td-home-card h3,
+body.story-site #serial-stories .td-home-card h3{
+ margin:9px 0 8px!important;
+ color:#f1eaf7!important;
+ font-size:14px!important;
+ line-height:1.4!important;
+}
+body.story-site #short-stories .td-home-card-body>p,
+body.story-site #serial-stories .td-home-card-body>p{
+ display:-webkit-box!important;
+ -webkit-line-clamp:3!important;
+ -webkit-box-orient:vertical!important;
+ overflow:hidden!important;
+ margin:0 0 10px!important;
+ color:#a69cad!important;
+ font-size:11px!important;
+ line-height:1.6!important;
+}
+body.story-site #short-stories .td-home-card-meta,
+body.story-site #serial-stories .td-home-card-meta{
+ display:flex!important;
+ flex-wrap:wrap!important;
+ justify-content:space-between!important;
+ gap:4px 8px!important;
+ margin-top:auto!important;
+ color:#847b8d!important;
+ font-size:10px!important;
+ line-height:1.6!important;
+}
+html[data-theme="light"] body.story-site #short-stories .td-home-card,
+html[data-theme="light"] body.story-site #serial-stories .td-home-card{
+ border-color:#e6deeb!important;
+ background:#fff!important;
+ box-shadow:0 10px 26px #38254d0d!important;
+}
+html[data-theme="light"] body.story-site #short-stories .td-home-card h3,
+html[data-theme="light"] body.story-site #serial-stories .td-home-card h3{color:#33263f!important}
+html[data-theme="light"] body.story-site #short-stories .td-home-card-body>p,
+html[data-theme="light"] body.story-site #serial-stories .td-home-card-body>p{color:#766d80!important}
+html[data-theme="light"] body.story-site #short-stories .td-home-card-meta,
+html[data-theme="light"] body.story-site #serial-stories .td-home-card-meta{color:#8a8191!important}
+@media(max-width:850px){
+ body.story-site #short-stories .td-home-cards,
+ body.story-site #serial-stories .td-home-cards{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+ body.story-site #short-stories .td-home-card-cover,
+ body.story-site #serial-stories .td-home-card-cover{height:180px!important}
+}
+@media(max-width:620px){
+ body.story-site #short-stories .td-home-cards,
+ body.story-site #serial-stories .td-home-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+ body.story-site #short-stories .td-home-card-cover,
+ body.story-site #serial-stories .td-home-card-cover{height:165px!important}
+ body.story-site #short-stories .td-home-card-body,
+ body.story-site #serial-stories .td-home-card-body{padding:11px!important}
+ body.story-site #short-stories .td-home-card h3,
+ body.story-site #serial-stories .td-home-card h3{font-size:12px!important}
+ body.story-site #short-stories .td-home-card-body>p,
+ body.story-site #serial-stories .td-home-card-body>p{-webkit-line-clamp:2!important;font-size:10px!important}
+}
+@media(max-width:380px){
+ body.story-site #short-stories .td-home-card-cover,
+ body.story-site #serial-stories .td-home-card-cover{height:145px!important}
+}
