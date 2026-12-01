@@ -40,7 +40,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!password_verify($old,$hash))$error='Mật khẩu hiện tại chưa chính xác.';
     elseif(strlen($new)<8)$error='Mật khẩu mới cần ít nhất 8 ký tự.';
     elseif($new!==$confirm)$error='Mật khẩu xác nhận không khớp.';
-    else{$pdo->prepare('UPDATE members SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),$currentId]);acc_redirect('password_saved');}
+    else{
+     $pdo->prepare('UPDATE members SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),$currentId]);
+     // Đổi session ID và CSRF token sau thao tác nhạy cảm.
+     session_regenerate_id(true);
+     $_SESSION['member_csrf']=bin2hex(random_bytes(32));
+     acc_redirect('password_saved');
+    }
    }elseif($action==='privacy'){
     $visibility=(string)($_POST['profile_visibility']??'public');$showOnline=isset($_POST['show_online'])?1:0;
     if(!in_array($visibility,['public','friends','private'],true))$error='Tùy chọn quyền riêng tư không hợp lệ.';
