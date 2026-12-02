@@ -87,7 +87,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $excerpt = mb_substr(preg_replace('/\\s+/u', ' ', strip_tags($content)), 0, 900, 'UTF-8');
         $imagePrompt = "Create a premium cinematic illustrated book-cover background for a Vietnamese story. " .
             "Story context (for visual inspiration only): " . $title . ". " . $description . ". " . $excerpt . ". " .
-            "Use the story context only to understand the scene; NEVER draw, write, paint, imitate or include any text, letters, numbers, symbols, typography, captions, logos or watermarks. " .
+            "The artwork must contain absolutely no writing or graphic marks: no text, letters, numbers, pseudo-letters, Chinese characters, calligraphy, seals, stamps, signatures, emblems, symbols, logos, watermarks, labels, captions or typography. " .
+            "Do not place any mark in the corners; keep every corner clean and use only the illustrated scene. " .
             "Infer the genre, main character, setting, visual metaphor, mood and color palette from the story. " .
             "Professional bookstore-quality cover illustration, dramatic composition, one strong focal point, atmospheric lighting, rich detail, clean visual space near the lower third for a title that will be added separately by the website. " .
             "Vertical portrait book-cover composition. Artwork only, absolutely no writing of any kind.";
