@@ -477,6 +477,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <main class="ai-admin-wrap">
 <header class="ai-admin-head"><h1>✦ Trợ lý AI quản trị</h1><p>Phân tích, hỗ trợ quản trị bằng Gemini; sáng tác truyện ngắn bằng Gemini hoặc Groq.</p></header>
 <?php if($apiKey===''): ?><div class="ai-admin-alert"><strong>Chưa kết nối Gemini.</strong> Tạo file <code>includes/gemini.php</code> trên hosting và đặt API key trong file đó. Không đưa khóa lên GitHub hoặc gửi qua khung chat.</div><?php endif; ?>
+<?php if($cloudflareAccountId==='' || $cloudflareAiToken===''): ?><div class="ai-admin-alert"><strong>Chưa kết nối AI tạo ảnh.</strong> Tạo file <code>includes/cloudflare-ai.php</code> trên hosting, khai báo <code>account_id</code> và <code>api_token</code> của Cloudflare Workers AI. Khóa này không được đưa lên GitHub.</div><?php endif; ?>
 <section class="ai-admin-card">
 <h2 style="margin:0 0 10px;color:#202b40;font-size:19px">⚙️ Thực thi lệnh quản trị</h2>
 <p style="margin:0 0 14px;color:#68758b;line-height:1.6">Bạn ra lệnh trực tiếp, hệ thống sẽ thực hiện ngay nếu xác định được chính xác đối tượng. Lệnh xóa là vĩnh viễn và không thể hoàn tác; nếu tên trùng, hãy dùng ID hoặc email.</p>
