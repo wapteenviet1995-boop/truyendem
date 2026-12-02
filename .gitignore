@@ -2,3 +2,4 @@ includes/config.php
 includes/gemini.php
 includes/openai.php
 includes/groq.php
+includes/cloudflare-ai.php
