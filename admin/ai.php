@@ -85,12 +85,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(429); echo json_encode(['error'=>'Đã đạt giới hạn 10 lượt tạo ảnh bìa mỗi giờ. Vui lòng thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
         }
         $excerpt = mb_substr(preg_replace('/\\s+/u', ' ', strip_tags($content)), 0, 900, 'UTF-8');
-        $imagePrompt = "Premium cinematic illustrated book cover artwork for a Vietnamese story. " .
-            "Story title for context only (do not render text): " . $title . ". " .
-            "Synopsis: " . $description . ". Story excerpt: " . $excerpt . ". " .
+        $imagePrompt = "Create a premium cinematic illustrated book-cover background for a Vietnamese story. " .
+            "Use the title and synopsis only to understand the story; NEVER draw, write, paint, imitate or include any text, letters, numbers, symbols, typography, captions, logos or watermarks. " .
             "Infer the genre, main character, setting, visual metaphor, mood and color palette from the story. " .
-            "Professional bookstore-quality cover illustration, dramatic composition, one strong focal point, atmospheric lighting, rich detail, elegant negative space near the top for title overlay. " .
-            "Vertical portrait book-cover composition. No text, no letters, no typography, no watermark, no logo, no mockup, no border.";
+            "Professional bookstore-quality cover illustration, dramatic composition, one strong focal point, atmospheric lighting, rich detail, clean visual space near the lower third for a title that will be added separately by the website. " .
+            "Vertical portrait book-cover composition. Artwork only, absolutely no writing of any kind.";
         $imagePrompt = mb_substr($imagePrompt, 0, 2000, 'UTF-8');
         $payload = ['prompt'=>$imagePrompt,'steps'=>4];
         $endpoint = 'https://api.cloudflare.com/client/v4/accounts/' . rawurlencode($cloudflareAccountId) . '/ai/run/@cf/black-forest-labs/flux-1-schnell';
@@ -127,11 +126,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(500); echo json_encode(['error'=>'Không tạo được thư mục uploads/stories trên hosting.'], JSON_UNESCAPED_UNICODE); exit;
         }
         $filename = 'ai-cover-' . bin2hex(random_bytes(16)) . '.' . $extensions[$mimeType];
-        if (file_put_contents($uploadDir . '/' . $filename, $imageBytes, LOCK_EX) === false) {
+        $imagePath = $uploadDir . '/' . $filename;
+        if (file_put_contents($imagePath, $imageBytes, LOCK_EX) === false) {
             http_response_code(500); echo json_encode(['error'=>'Không lưu được ảnh bìa lên hosting. Kiểm tra quyền ghi thư mục uploads/stories.'], JSON_UNESCAPED_UNICODE); exit;
         }
+
+        // Create a real text overlay as SVG so Vietnamese spelling/diacritics come
+        // from the exact PHP title, never from the image model.
+        $coverWidth = max(600, min(2400, (int)$imageInfo[0]));
+        $coverHeight = max(800, min(3600, (int)$imageInfo[1]));
+        $words = preg_split('/\\s+/u', $title, -1, PREG_SPLIT_NO_EMPTY);
+        $titleLines = [];
+        $line = '';
+        $maxChars = mb_strlen($title, 'UTF-8') > 90 ? 22 : (mb_strlen($title, 'UTF-8') > 48 ? 19 : 16);
+        foreach ($words as $word) {
+            $candidate = $line === '' ? $word : $line . ' ' . $word;
+            if ($line !== '' && mb_strlen($candidate, 'UTF-8') > $maxChars) {
+                $titleLines[] = $line;
+                $line = $word;
+            } else {
+                $line = $candidate;
+            }
+        }
+        if ($line !== '') $titleLines[] = $line;
+        $fontSize = count($titleLines) > 5 ? 38 : (count($titleLines) > 3 ? 46 : 56);
+        $lineHeight = (int)round($fontSize * 1.22);
+        $titleBlockHeight = count($titleLines) * $lineHeight;
+        $firstY = $coverHeight - max(90, (int)round($coverHeight * 0.09)) - $titleBlockHeight;
+        $svgLines = '';
+        foreach ($titleLines as $index => $titleLine) {
+            $safeLine = htmlspecialchars($titleLine, ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $y = $firstY + ($index * $lineHeight);
+            $svgLines .= '<text x="50%" y="' . $y . '" text-anchor="middle" fill="#ffffff" font-family="DejaVu Sans, Arial, sans-serif" font-size="' . $fontSize . '" font-weight="700" stroke="#111111" stroke-opacity=".55" stroke-width="2" paint-order="stroke" letter-spacing=".2">' . $safeLine . '</text>';
+        }
+        $safeImageName = htmlspecialchars($filename, ENT_QUOTES | ENT_XML1, 'UTF-8');
+        $svg = '<?xml version="1.0" encoding="UTF-8"?>' .
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' . $coverWidth . '" height="' . $coverHeight . '" viewBox="0 0 ' . $coverWidth . ' ' . $coverHeight . '">' .
+            '<image x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" href="' . $safeImageName . '" xlink:href="' . $safeImageName . '"/>' .
+            '<defs><linearGradient id="titleShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".35" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".82"/></linearGradient></defs>' .
+            '<rect x="0" y="' . (int)round($coverHeight * 0.58) . '" width="100%" height="42%" fill="url(#titleShade)"/>' .
+            $svgLines . '</svg>';
+        $svgFilename = 'ai-cover-' . bin2hex(random_bytes(16)) . '.svg';
+        if (file_put_contents($uploadDir . '/' . $svgFilename, $svg, LOCK_EX) === false) {
+            @unlink($imagePath);
+            http_response_code(500); echo json_encode(['error'=>'Đã tạo ảnh nhưng không ghép được tiêu đề tiếng Việt. Vui lòng kiểm tra quyền ghi thư mục uploads/stories.'], JSON_UNESCAPED_UNICODE); exit;
+        }
         $_SESSION['admin_ai_cover_calls'] = array_merge($coverHistory, [$now]);
-        echo json_encode(['ok'=>true,'url'=>'/uploads/stories/'.$filename,'message'=>'Đã tạo và lưu ảnh bìa bằng Cloudflare Workers AI.'], JSON_UNESCAPED_UNICODE); exit;
+        echo json_encode(['ok'=>true,'url'=>'/uploads/stories/'.$svgFilename,'message'=>'Đã tạo ảnh minh họa và ghép tiêu đề tiếng Việt chuẩn chính tả.'], JSON_UNESCAPED_UNICODE); exit;
     }
 
     if ($action === 'save_draft') {
