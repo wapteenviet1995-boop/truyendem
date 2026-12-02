@@ -160,10 +160,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $y = $firstY + ($index * $lineHeight);
             $svgLines .= '<text x="50%" y="' . $y . '" text-anchor="middle" fill="#ffffff" font-family="DejaVu Sans, Arial, sans-serif" font-size="' . $fontSize . '" font-weight="700" stroke="#111111" stroke-opacity=".55" stroke-width="2" paint-order="stroke" letter-spacing=".2">' . $safeLine . '</text>';
         }
-        $safeImageName = htmlspecialchars($filename, ENT_QUOTES | ENT_XML1, 'UTF-8');
+        $imageDataUri = 'data:' . $mimeType . ';base64,' . base64_encode($imageBytes);
         $svg = '<?xml version="1.0" encoding="UTF-8"?>' .
-            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' . $coverWidth . '" height="' . $coverHeight . '" viewBox="0 0 ' . $coverWidth . ' ' . $coverHeight . '">' .
-            '<image x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" href="' . $safeImageName . '" xlink:href="' . $safeImageName . '"/>' .
+            '<svg xmlns="http://www.w3.org/2000/svg" width="' . $coverWidth . '" height="' . $coverHeight . '" viewBox="0 0 ' . $coverWidth . ' ' . $coverHeight . '">' .
+            '<image x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" href="' . $imageDataUri . '"/>' .
             '<defs><linearGradient id="titleShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".35" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".82"/></linearGradient></defs>' .
             '<rect x="0" y="' . (int)round($coverHeight * 0.58) . '" width="100%" height="42%" fill="url(#titleShade)"/>' .
             $svgLines . '</svg>';
