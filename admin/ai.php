@@ -47,6 +47,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $action = (string)($_POST['action'] ?? 'generate');
+
+    // Generate a portrait story cover with Gemini image model and store it locally.
+    if ($action === 'generate_cover') {
+        if ($apiKey === '') {
+            http_response_code(503); echo json_encode(['error'=>'Chưa cấu hình Gemini API key để tạo ảnh bìa.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $title = trim((string)($_POST['title'] ?? ''));
+        $description = trim((string)($_POST['description'] ?? ''));
+        $content = trim((string)($_POST['content'] ?? ''));
+        if ($title === '' || $content === '') {
+            http_response_code(422); echo json_encode(['error'=>'Cần có tiêu đề và nội dung truyện trước khi tạo ảnh bìa.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        if (mb_strlen($title, 'UTF-8') > 220 || mb_strlen($description, 'UTF-8') > 2000 || mb_strlen($content, 'UTF-8') > 100000) {
+            http_response_code(422); echo json_encode(['error'=>'Nội dung truyện vượt giới hạn tạo ảnh.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $now = time();
+        $coverHistory = array_values(array_filter((array)($_SESSION['admin_ai_cover_calls'] ?? []), static fn($t) => (int)$t > $now - 3600));
+        if (count($coverHistory) >= 10) {
+            http_response_code(429); echo json_encode(['error'=>'Đã đạt giới hạn 10 lượt tạo ảnh bìa mỗi giờ. Vui lòng thử lại sau.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $excerpt = mb_substr(preg_replace('/\\s+/u', ' ', strip_tags($content)), 0, 5000, 'UTF-8');
+        $imagePrompt = "Create a premium, cinematic vertical 2:3 illustrated book cover for a Vietnamese story. " .
+            "Story title (for visual context only, DO NOT render any letters or text): " . $title . ". " .
+            "Synopsis: " . $description . ". Story excerpt: " . $excerpt . ". " .
+            "Infer the genre, central character, setting, key visual metaphor, atmosphere and color palette from the story. " .
+            "Create a compelling, original, professional bookstore-quality cover illustration, strong focal point, beautiful lighting, rich detail, balanced composition, leave clean negative space near the upper third for a title to be added later. " .
+            "Absolutely no text, no letters, no typography, no watermark, no logos, no mockup, no border.";
+        $payload = [
+            'model' => 'gemini-3.1-flash-image',
+            'input' => $imagePrompt,
+            'response_modalities' => ['image'],
+            'generation_config' => ['image_config' => ['aspect_ratio' => '2:3', 'image_size' => '1K']]
+        ];
+        $ch = curl_init('https://generativelanguage.googleapis.com/v1beta/interactions');
+        curl_setopt_array($ch, [CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>20,CURLOPT_TIMEOUT=>150,CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],CURLOPT_POSTFIELDS=>json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+        $raw = curl_exec($ch); $curlError = curl_error($ch); $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($raw === false || $curlError !== '') {
+            http_response_code(502); echo json_encode(['error'=>'Không kết nối được dịch vụ tạo ảnh Gemini. Hãy thử lại.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $data = json_decode((string)$raw, true) ?: [];
+        if ($httpCode < 200 || $httpCode >= 300) {
+            $apiMessage = (string)($data['error']['message'] ?? '');
+            error_log('TruyenDem Gemini cover generation failed HTTP '.$httpCode.': '.$apiMessage);
+            http_response_code(502); echo json_encode(['error'=>$apiMessage !== '' ? 'Gemini tạo ảnh báo lỗi: '.$apiMessage : 'Gemini tạo ảnh trả về lỗi HTTP '.$httpCode.'. Kiểm tra quyền sử dụng model và hạn mức API key.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $imageData = ''; $mimeType = 'image/png';
+        foreach (($data['steps'] ?? []) as $step) {
+            if (($step['type'] ?? '') !== 'model_output') continue;
+            foreach (($step['content'] ?? []) as $part) {
+                if (($part['type'] ?? '') === 'image' && !empty($part['data'])) {
+                    $imageData = (string)$part['data'];
+                    $mimeType = (string)($part['mime_type'] ?? 'image/png');
+                    break 2;
+                }
+            }
+        }
+        if ($imageData === '' && !empty($data['output_image']['data'])) {
+            $imageData = (string)$data['output_image']['data'];
+            $mimeType = (string)($data['output_image']['mime_type'] ?? 'image/png');
+        }
+        $imageBytes = base64_decode($imageData, true);
+        $extensions = ['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
+        if ($imageBytes === false || !isset($extensions[$mimeType]) || strlen($imageBytes) > 12 * 1024 * 1024) {
+            http_response_code(502); echo json_encode(['error'=>'Gemini không trả về ảnh hợp lệ hoặc ảnh vượt quá 12 MB.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $imageInfo = @getimagesizefromstring($imageBytes);
+        if ($imageInfo === false || ($imageInfo['mime'] ?? '') !== $mimeType) {
+            http_response_code(502); echo json_encode(['error'=>'Dữ liệu ảnh Gemini trả về không hợp lệ.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $uploadDir = __DIR__ . '/../uploads/stories';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+            http_response_code(500); echo json_encode(['error'=>'Không tạo được thư mục uploads/stories trên hosting.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $filename = 'ai-cover-' . bin2hex(random_bytes(16)) . '.' . $extensions[$mimeType];
+        if (file_put_contents($uploadDir . '/' . $filename, $imageBytes, LOCK_EX) === false) {
+            http_response_code(500); echo json_encode(['error'=>'Không lưu được ảnh bìa lên hosting. Kiểm tra quyền ghi thư mục uploads/stories.'], JSON_UNESCAPED_UNICODE); exit;
+        }
+        $_SESSION['admin_ai_cover_calls'] = array_merge($coverHistory, [$now]);
+        echo json_encode(['ok'=>true,'url'=>'/uploads/stories/'.$filename,'message'=>'Đã tạo và lưu ảnh bìa vào hosting.'], JSON_UNESCAPED_UNICODE); exit;
+    }
+
     if ($action === 'save_draft') {
         $title = trim((string)($_POST['title'] ?? ''));
         $description = trim((string)($_POST['description'] ?? ''));
@@ -66,8 +147,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $slug = $baseSlug . '-' . $suffix++;
             }
             $author = trim((string)($_SESSION['blog_admin_name'] ?? 'Truyện Đêm')) ?: 'Truyện Đêm';
+            $coverUrl = trim((string)($_POST['cover_url'] ?? ''));
+            if ($coverUrl !== '' && !preg_match('~^/uploads/stories/[a-zA-Z0-9._-]+$~', $coverUrl)) {
+                http_response_code(422); echo json_encode(['error'=>'Đường dẫn ảnh bìa không hợp lệ.'], JSON_UNESCAPED_UNICODE); exit;
+            }
             $stmt = $pdo->prepare("INSERT INTO stories(title,slug,author,description,cover_url,category,story_type,status,story_kind,short_content) VALUES(?,?,?,?,?,?,?,?,?,?)");
-            $stmt->execute([$title,$slug,$author,$description,'','Kinh dị','text','draft','short',$content]);
+            $stmt->execute([$title,$slug,$author,$description,$coverUrl,'Kinh dị','text','draft','short',$content]);
             echo json_encode(['ok'=>true,'message'=>'Đã lưu truyện ngắn vào kho bản nháp.','story_id'=>(int)$pdo->lastInsertId(),'url'=>'stories.php?list=short&status=draft'], JSON_UNESCAPED_UNICODE); exit;
         } catch (Throwable $e) {
             error_log('TruyenDem AI draft save failed: ' . $e->getMessage());
@@ -421,7 +506,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <label for="generatedTitle">Tiêu đề truyện</label><input id="generatedTitle" maxlength="220">
 <label for="generatedDescription" style="margin-top:12px">Mô tả ngắn</label><textarea id="generatedDescription" rows="3" style="min-height:75px"></textarea>
 <label for="generatedContent" style="margin-top:12px">Nội dung truyện (có thể chỉnh sửa trước khi lưu)</label><textarea id="generatedContent" style="min-height:420px"></textarea>
-<div class="ai-save-row"><button class="ai-save-draft" id="saveStoryDraft" type="button">Lưu vào bản nháp</button><button class="ai-secondary" id="copyStory" type="button">Sao chép nội dung</button></div>
+<div style="margin-top:16px;padding:14px;border:1px solid #e3e7ef;border-radius:12px;background:#fafbfe">
+<label style="margin:0 0 10px">Ảnh bìa truyện do AI tạo</label>
+<input type="hidden" id="generatedCoverUrl" value="">
+<img id="generatedCoverPreview" alt="Ảnh bìa truyện do AI tạo" style="display:none;width:180px;max-height:270px;object-fit:cover;border-radius:10px;border:1px solid #e1e5ed;margin:8px 0 12px">
+<div class="ai-save-row"><button class="ai-secondary" id="generateStoryCover" type="button">🎨 Tạo ảnh bìa bằng AI</button><span class="ai-admin-status" id="coverStatus">Gemini tạo ảnh riêng theo nội dung truyện.</span></div>
+<div class="ai-admin-error" id="coverError"></div>
+</div>
+<div class="ai-save-row"><button class="ai-save-draft" id="saveStoryDraft" type="button">Lưu truyện + ảnh bìa vào bản nháp</button><button class="ai-secondary" id="copyStory" type="button">Sao chép nội dung</button></div>
 <div class="ai-admin-error" id="saveError"></div><p class="ai-admin-hint">Truyện chỉ được lưu ở trạng thái bản nháp. Admin phải tự kiểm tra, chỉnh sửa và xuất bản trong Kho truyện.</p>
 </div>
 <p class="ai-admin-hint">AI chỉ sáng tác nội dung và đưa ra gợi ý. Không tự xuất bản hoặc thay đổi dữ liệu website.</p>
@@ -441,8 +533,10 @@ const post=async(values)=>{const body=new URLSearchParams({...values,csrf});cons
 const write=document.getElementById('writeStory'),writeError=document.getElementById('writeError'),writeStatus=document.getElementById('writeStatus'),editor=document.getElementById('storyEditor');
 const showError=(el,msg)=>{el.textContent=msg;el.style.display='block';};
 write?.addEventListener('click',async()=>{write.disabled=true;writeError.style.display='none';const provider=document.getElementById('storyProvider').value;writeStatus.textContent=(provider==='groq'?'Groq':'Gemini')+' đang sáng tác, có thể mất một chút thời gian...';try{const idea='Thể loại: Kinh dị. Độ dài: khoảng 1.500 từ. Phong cách: Chậm rãi, giàu cảm xúc. Tiêu đề mong muốn: '+(document.getElementById('storyTitle').value.trim()||'AI tự đặt tiêu đề phù hợp')+'. Ý tưởng/bối cảnh: '+(document.getElementById('storyIdea').value.trim()||'AI tự xây dựng cốt truyện mới, độc đáo.');const data=await post({action:'generate',task:'write_short',provider,prompt:idea});document.getElementById('generatedTitle').value=data.story.title;document.getElementById('generatedDescription').value=data.story.description;document.getElementById('generatedContent').value=data.story.content;editor.hidden=false;writeStatus.textContent='Đã sáng tác xong · Còn khoảng '+data.remaining+' lượt trong giờ hiện tại.';editor.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){showError(writeError,e.message);writeStatus.textContent='Chưa hoàn thành.';}finally{write.disabled=false;}});
+const coverButton=document.getElementById('generateStoryCover'),coverStatus=document.getElementById('coverStatus'),coverError=document.getElementById('coverError'),coverPreview=document.getElementById('generatedCoverPreview'),coverUrlInput=document.getElementById('generatedCoverUrl');
+coverButton?.addEventListener('click',async()=>{coverButton.disabled=true;coverError.style.display='none';coverStatus.textContent='Gemini đang đọc truyện và tạo ảnh bìa...';try{const data=await post({action:'generate_cover',title:document.getElementById('generatedTitle').value,description:document.getElementById('generatedDescription').value,content:document.getElementById('generatedContent').value});coverUrlInput.value=data.url;coverPreview.src=data.url;coverPreview.style.display='block';coverStatus.textContent='✓ Đã tạo và lưu ảnh bìa lên hosting. Bạn có thể tạo lại nếu muốn.';}catch(e){showError(coverError,e.message);coverStatus.textContent='Chưa tạo được ảnh bìa.';}finally{coverButton.disabled=false;}});
 const save=document.getElementById('saveStoryDraft'),saveError=document.getElementById('saveError');
-save?.addEventListener('click',async()=>{save.disabled=true;saveError.style.display='none';try{const data=await post({action:'save_draft',title:document.getElementById('generatedTitle').value,description:document.getElementById('generatedDescription').value,content:document.getElementById('generatedContent').value});save.textContent='✓ Đã lưu bản nháp';const link=document.createElement('a');link.href=data.url;link.textContent=' Mở Kho truyện (bản nháp)';link.style.marginLeft='10px';save.parentNode.appendChild(link);}catch(e){showError(saveError,e.message);}finally{save.disabled=false;}});
+save?.addEventListener('click',async()=>{save.disabled=true;saveError.style.display='none';try{const data=await post({action:'save_draft',title:document.getElementById('generatedTitle').value,description:document.getElementById('generatedDescription').value,content:document.getElementById('generatedContent').value,cover_url:coverUrlInput.value});save.textContent='✓ Đã lưu bản nháp';const link=document.createElement('a');link.href=data.url;link.textContent=' Mở Kho truyện (bản nháp)';link.style.marginLeft='10px';save.parentNode.appendChild(link);}catch(e){showError(saveError,e.message);}finally{save.disabled=false;}});
 document.getElementById('copyStory')?.addEventListener('click',async()=>{const text=document.getElementById('generatedContent').value;try{await navigator.clipboard.writeText(text);document.getElementById('copyStory').textContent='✓ Đã sao chép';}catch(e){showError(saveError,'Trình duyệt không cho phép sao chép tự động. Hãy chọn nội dung và sao chép thủ công.');}});
 const commandInput=document.getElementById('adminCommand'),commandButton=document.getElementById('runAdminCommand'),commandError=document.getElementById('commandError'),commandResult=document.getElementById('commandResult'),commandStatus=document.getElementById('commandStatus');
 commandButton?.addEventListener('click',async()=>{const command=commandInput.value.trim();if(!command){showError(commandError,'Bạn hãy nhập lệnh quản trị.');return;}commandButton.disabled=true;commandError.style.display='none';commandResult.textContent='Đang xử lý lệnh...';try{const data=await post({action:'admin_command',command});commandResult.textContent=data.message||'Đã hoàn tất.';commandStatus.textContent='Đã thực hiện thành công.';commandInput.value='';}catch(e){commandResult.textContent='';showError(commandError,e.message);commandStatus.textContent='Lệnh chưa được thực hiện.';}finally{commandButton.disabled=false;}});
