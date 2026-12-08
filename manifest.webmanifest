@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "Truyện Đêm",
+  "name": "Truyện Đêm – Nhận truyện từ AI",
   "short_name": "Truyện Đêm",
   "description": "Đọc và sáng tác truyện mỗi đêm",
   "lang": "vi",
@@ -18,7 +18,7 @@
     }
   ],
   "share_target": {
-    "action": "/gemini-share.php",
+    "action": "/ai-import.php",
     "method": "POST",
     "enctype": "application/x-www-form-urlencoded",
     "params": {
