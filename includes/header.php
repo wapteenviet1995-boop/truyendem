@@ -101,6 +101,8 @@ try {
       <summary class="td-member-menu-toggle"><span>GÓC THÀNH VIÊN</span><span class="td-member-menu-chevron" aria-hidden="true">⌄</span></summary>
       <?php if ($tdMemberLoggedIn): ?>
         <a class="td-drawer-link" href="/submit_story.php"><span>▣</span> Trung tâm bài viết</a>
+        <a class="td-drawer-link" href="/ai-import.php"><span>✦</span> Nhận truyện từ AI</a>
+        <a class="td-drawer-link" href="/submit_story.php?state=draft"><span>▤</span> Bản nháp sáng tác</a>
         <a class="td-drawer-link" href="/submit_story.php?state=draft"><span>✦</span> Bản nháp sáng tác</a>
         <a class="td-drawer-link" href="/post-short.php"><span>✎</span> Đăng truyện ngắn</a>
         <a class="td-drawer-link" href="/post-audio.php"><span>♫</span> Đăng truyện audio</a>
