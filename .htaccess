@@ -2,6 +2,10 @@ Options -Indexes
 RewriteEngine On
 RewriteBase /
 
+# PWA manifest and vector app icon MIME types
+AddType application/manifest+json .webmanifest
+AddType image/svg+xml .svg
+
 # Dedicated audio story pages
 RewriteRule ^audio/([a-zA-Z0-9-]+)\.html$ audio.php?slug=$1 [L,QSA]
 
