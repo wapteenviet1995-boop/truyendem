@@ -9,7 +9,7 @@ self.addEventListener('activate', function (event) {
 });
 self.addEventListener('fetch', function (event) {
   var url = new URL(event.request.url);
-  if (event.request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/ai-import.php' || url.pathname === '/gemini-share.php') {
+  if (event.request.method === 'POST' && url.origin === self.location.origin && (url.pathname === '/ai-import.php' || url.pathname === '/gemini-share.php')) {
     event.respondWith(fetch(event.request));
   }
 });
