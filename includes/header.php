@@ -30,6 +30,7 @@ try {
 } catch (Throwable $e) { $tdGenres = []; }
 ?>
 <link rel="stylesheet" href="/css/site-header.css?v=20261118-compact2">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/css/theme-mode.css?v=20261201-reader-light-audit1">
 <link rel="stylesheet" href="/css/member-pages-theme.css?v=20261121-audit2">
 <link rel="stylesheet" href="/css/avatar-frames.css?v=20261201-global-render-fix2">
@@ -100,6 +101,7 @@ try {
       <summary class="td-member-menu-toggle"><span>GÓC THÀNH VIÊN</span><span class="td-member-menu-chevron" aria-hidden="true">⌄</span></summary>
       <?php if ($tdMemberLoggedIn): ?>
         <a class="td-drawer-link" href="/submit_story.php"><span>▣</span> Trung tâm bài viết</a>
+        <a class="td-drawer-link" href="/submit_story.php?state=draft"><span>✦</span> Bản nháp sáng tác</a>
         <a class="td-drawer-link" href="/post-short.php"><span>✎</span> Đăng truyện ngắn</a>
         <a class="td-drawer-link" href="/post-audio.php"><span>♫</span> Đăng truyện audio</a>
         <a class="td-drawer-link" href="/post-serial.php"><span>▤</span> Đăng truyện dài</a>
@@ -253,4 +255,14 @@ try {
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closeDrawer(); if (searchPanel) { searchPanel.hidden = true; if (searchToggle) searchToggle.setAttribute('aria-expanded', 'false'); } } });
   drawer.querySelectorAll('a').forEach(function (link) { link.addEventListener('click', closeDrawer); });
 })();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', {scope: '/' }).catch(function (error) {
+      console.warn('Truyện Đêm PWA service worker registration failed:', error);
+    });
+  });
+}
 </script>
