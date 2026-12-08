@@ -97,5 +97,4 @@ try {
     error_log('AI import failed: ' . $e->getMessage());
     ai_import_page('Chưa lưu được truyện', 'Máy chủ chưa thể tạo bản nháp. Nội dung vẫn còn trong ô nhập; hãy thử lưu lại sau.', $text, '', true);
 }
-$draftUrl = '/submit_story.php?post_mode=short&draft=' . $storyId;
 ai_import_page('Đã nhận truyện!', 'Truyện đã được lưu thành bản nháp trong tài khoản của bạn. Hãy mở bản nháp để kiểm tra tiêu đề, thể loại, dấu câu và nội dung trước khi gửi duyệt.');
